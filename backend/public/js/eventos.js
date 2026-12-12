@@ -7,24 +7,68 @@
 
 const eventosState = {
   editandoId: null,
-  cargando: false
+  cargando: false,
+  guardando: false
 };
 
 let eventosCache = [];
+let eventosBuscarTimer = null;
 
 function eventoVal(id) {
   const el = document.getElementById(id);
   return el ? el.value.trim() : '';
 }
 
-function escAttr(str) {
-  return String(str ?? '')
-    .split(String.fromCharCode(39)).join('')
-    .split(String.fromCharCode(34)).join('');
+function escHtmlEvento(str) {
+  if (typeof esc === 'function') return esc(str);
+  if (str === undefined || str === null) return '';
+  const mapa = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+  return String(str).replace(/[&<>"']/g, (m) => mapa[m]);
 }
 
-function eventoIcono(tipo) {
-  return {
+function escAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/`/g, '&#96;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function normalizarNivel(nivel) {
+  const raw = String(nivel || 'facil')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (raw === 'suave' || raw === 'facil') return 'facil';
+  if (raw === 'medio' || raw === 'media') return 'medio';
+  if (raw === 'profundo' || raw === 'dificil') return 'dificil';
+  if (raw === 'hardcore' || raw === 'legendaria' || raw === 'legendario') return 'hardcore';
+  return 'facil';
+}
+
+function eventoIcono(tipo, size = '') {
+  const t = String(tipo || '').trim().toLowerCase();
+  const iconosImg = {
+    pregunta: 'razones.jpg',
+    actividad: 'sigy.jpg',
+    reto: 'misiones.jpg',
+    cita: 'planes.jpg',
+    juego: 'cajita.jpg',
+    detalle: 'carta.jpg',
+    intimidad: 'promesas.jpg',
+    guia: 'analisis.jpg'
+  };
+  const emojisFallback = {
     pregunta: '💬',
     actividad: '✨',
     reto: '🎯',
@@ -33,7 +77,14 @@ function eventoIcono(tipo) {
     detalle: '💌',
     intimidad: '🔥',
     guia: '📖'
-  }[tipo] || '🌟';
+  };
+
+  const archivo = iconosImg[t] || 'misiones.jpg';
+  const emoji = emojisFallback[t] || '🌟';
+  const wrapClass = size ? `siga-icon-wrap siga-icon-wrap-${size}` : 'siga-icon-wrap';
+  const imgClass = size ? `siga-chibi-img siga-icon-${size}` : 'siga-chibi-img';
+
+  return `<span class="${wrapClass}"><img src="img/icons/${archivo}" alt="${escAttr(eventoTipoLabel(t))}" class="${imgClass}" onerror="this.parentElement.textContent='${emoji}'"/></span>`;
 }
 
 function eventoTipoLabel(tipo) {
@@ -46,27 +97,25 @@ function eventoTipoLabel(tipo) {
     detalle: 'Detalle',
     intimidad: 'Intimidad',
     guia: 'Guía'
-  }[tipo] || 'Misión';
+  }[String(tipo || '').trim().toLowerCase()] || 'Misión';
 }
 
 function eventoNivelLabel(nivel) {
+  const n = normalizarNivel(nivel);
   return {
-    suave: 'Fácil',
     facil: 'Fácil',
     medio: 'Media',
-    profundo: 'Difícil',
     dificil: 'Difícil',
     hardcore: 'Legendaria'
-  }[nivel] || 'Fácil';
+  }[n] || 'Fácil';
 }
 
 function eventoNivelClass(nivel) {
-  const n = nivel === 'suave' ? 'facil' : nivel === 'profundo' ? 'dificil' : nivel;
-  return 'nivel-' + (n || 'facil');
+  return 'nivel-' + normalizarNivel(nivel);
 }
 
 function puntosPorNivel(nivel) {
-  const n = nivel === 'suave' ? 'facil' : nivel === 'profundo' ? 'dificil' : nivel;
+  const n = normalizarNivel(nivel);
   return { facil: 10, medio: 25, dificil: 50, hardcore: 100 }[n] || 10;
 }
 
@@ -93,20 +142,14 @@ function recompensaTexto(nivel) {
       'Esto merece guardarse en la memoria del sistema 🏆'
     ]
   };
-  const n = nivel === 'suave' ? 'facil' : nivel === 'profundo' ? 'dificil' : (nivel || 'facil');
+  const n = normalizarNivel(nivel);
   const lista = frases[n] || frases.facil;
   return lista[Math.floor(Math.random() * lista.length)];
 }
 
-function eventoTextoCompleto(item) {
-  let texto = `${item.titulo}\n\n${item.descripcion || ''}`;
-
-  if (item.instrucciones) {
-    texto += `\n\nCómo hacerlo:\n${item.instrucciones}`;
-  }
-
-  let pasos = item.items;
-  if ((!pasos || !pasos.length) && item.preguntas) {
+function parsearPasosEvento(item) {
+  let pasos = Array.isArray(item?.items) ? item.items : [];
+  if (!pasos.length && item?.preguntas) {
     try {
       const parsed = typeof item.preguntas === 'string' ? JSON.parse(item.preguntas) : item.preguntas;
       if (Array.isArray(parsed)) {
@@ -118,12 +161,22 @@ function eventoTextoCompleto(item) {
       }
     } catch {}
   }
+  return pasos;
+}
 
-  if (pasos && pasos.length) {
+function eventoTextoCompleto(item) {
+  let texto = `${item.titulo}\n\n${item.descripcion || ''}`;
+
+  if (item.instrucciones) {
+    texto += `\n\nCómo hacerlo:\n${item.instrucciones}`;
+  }
+
+  const pasos = parsearPasosEvento(item);
+  if (pasos.length) {
     texto += '\n\nPreguntas / pasos:';
     pasos.forEach((paso, index) => {
       const bloque = paso.bloque ? `[${paso.bloque}] ` : '';
-      texto += `\n${index + 1}. ${bloque}${paso.contenido}`;
+      texto += `\n${index + 1}. ${bloque}${paso.contenido || paso.texto || ''}`;
     });
   }
 
@@ -161,11 +214,24 @@ function itemsDesdeTextarea() {
 }
 
 function itemsATextarea(items) {
-  if (!items || !items.length) return '';
+  if (!Array.isArray(items) || !items.length) return '';
   return items.map(item => {
     const bloque = item.bloque ? `[${item.bloque}] ` : '';
     return `${bloque}${item.contenido || item.texto || ''}`;
   }).join('\n');
+}
+
+function esAdminEventos() {
+  try {
+    if (typeof state !== 'undefined' && state.currentUser && state.currentUser.rol === 'admin') {
+      return true;
+    }
+    const userSession = JSON.parse(sessionStorage.getItem('siga_user') || 'null');
+    return !!(userSession && userSession.rol === 'admin');
+  } catch (e) {
+    console.warn('No se pudo validar el rol de administración:', e);
+    return false;
+  }
 }
 
 function asegurarModalEvento() {
@@ -180,7 +246,7 @@ function asegurarModalEvento() {
 
       <div class="modal-form">
         <label>Título</label>
-        <input type="text" id="evento-titulo" placeholder="Ej: Café con pregunta sorpresa"/>
+        <input type="text" id="evento-titulo" maxlength="200" placeholder="Ej: Café con pregunta sorpresa"/>
 
         <label>Tipo</label>
         <select id="evento-tipo">
@@ -195,7 +261,7 @@ function asegurarModalEvento() {
         </select>
 
         <label>Categoría</label>
-        <input type="text" id="evento-categoria" placeholder="Ej: conversación, presencial, conexión, calma..."/>
+        <input type="text" id="evento-categoria" maxlength="100" placeholder="Ej: conversación, presencial, conexión, calma..."/>
 
         <label>Nivel</label>
         <select id="evento-nivel">
@@ -206,24 +272,24 @@ function asegurarModalEvento() {
         </select>
 
         <label>Duración estimada</label>
-        <input type="text" id="evento-duracion" placeholder="Ej: 15 min, 45 min, 1 hora..."/>
+        <input type="text" id="evento-duracion" maxlength="80" placeholder="Ej: 15 min, 45 min, 1 hora..."/>
 
         <label>Descripción corta</label>
-        <textarea id="evento-descripcion" placeholder="Describe la misión o el sentido de la guía..."></textarea>
+        <textarea id="evento-descripcion" maxlength="3000" placeholder="Describe la misión o el sentido de la guía..."></textarea>
 
         <label>Cómo hacerla</label>
-        <textarea id="evento-instrucciones" placeholder="Ej: Respondan por turnos, sin presionar, pueden parar cuando quieran..."></textarea>
+        <textarea id="evento-instrucciones" maxlength="3000" placeholder="Ej: Respondan por turnos, sin presionar, pueden parar cuando quieran..."></textarea>
 
         <label>Preguntas o pasos extra</label>
-        <textarea id="evento-items" placeholder="Una pregunta o paso por línea. Puedes usar [Etapa 1] Pregunta..."></textarea>
+        <textarea id="evento-items" maxlength="6000" placeholder="Una pregunta o paso por línea. Puedes usar [Etapa 1] Pregunta..."></textarea>
 
         <label>Fuente / idea base opcional</label>
-        <input type="text" id="evento-fuente" placeholder="Ej: 36 preguntas, idea propia, terapia breve..."/>
+        <input type="text" id="evento-fuente" maxlength="200" placeholder="Ej: 36 preguntas, idea propia, terapia breve..."/>
       </div>
 
       <div class="modal-actions">
-        <button class="btn-cancel" onclick="cerrarModalEvento()">Cancelar</button>
-        <button class="btn-save" onclick="guardarEvento()">Guardar misión</button>
+        <button type="button" class="btn-cancel" onclick="cerrarModalEvento()">Cancelar</button>
+        <button type="button" class="btn-save" id="btn-guardar-evento" onclick="guardarEvento()">Guardar misión</button>
       </div>
     </div>
   `;
@@ -245,7 +311,7 @@ function asegurarModalDetalleEvento() {
     <div class="modal modal-evento-detalle-card">
       <div id="evento-detalle-contenido"></div>
       <div class="modal-actions">
-        <button class="btn-cancel" onclick="cerrarDetalleEvento()">Cerrar</button>
+        <button type="button" class="btn-cancel" onclick="cerrarDetalleEvento()">Cerrar</button>
       </div>
     </div>
   `;
@@ -268,28 +334,39 @@ function cerrarDetalleEvento() {
   if (modal) modal.classList.remove('open');
 }
 
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    const m1 = document.getElementById('modal-evento');
+    const m2 = document.getElementById('modal-evento-detalle');
+    if (m1 && m1.classList.contains('open')) cerrarModalEvento();
+    if (m2 && m2.classList.contains('open')) cerrarDetalleEvento();
+  }
+});
+
 async function abrirModalEvento(item) {
   asegurarModalEvento();
 
-  eventosState.editandoId = item?.id || null;
-
-  document.getElementById('modal-evento-title').textContent = item ? 'Editar misión' : 'Nueva misión';
-  document.getElementById('evento-titulo').value = item?.titulo || '';
-  document.getElementById('evento-tipo').value = item?.tipo || 'pregunta';
-  document.getElementById('evento-categoria').value = item?.categoria || '';
-  document.getElementById('evento-nivel').value = (item?.nivel === 'suave' ? 'facil' : item?.nivel === 'profundo' ? 'dificil' : item?.nivel) || 'facil';
-  document.getElementById('evento-duracion').value = item?.duracion || '';
-  document.getElementById('evento-descripcion').value = item?.descripcion || '';
-  document.getElementById('evento-instrucciones').value = item?.instrucciones || '';
-  document.getElementById('evento-fuente').value = item?.fuente || '';
-
-  if (item?.id && !item.items) {
+  let completo = item || null;
+  if (item?.id) {
     try {
-      item = await obtenerEventoCompleto(item.id);
-    } catch {}
+      completo = await obtenerEventoCompleto(item.id);
+    } catch {
+      completo = item;
+    }
   }
 
-  document.getElementById('evento-items').value = itemsATextarea(item?.items || []);
+  eventosState.editandoId = completo?.id ? String(completo.id) : null;
+
+  document.getElementById('modal-evento-title').textContent = completo ? 'Editar misión' : 'Nueva misión';
+  document.getElementById('evento-titulo').value = completo?.titulo || '';
+  document.getElementById('evento-tipo').value = completo?.tipo || 'pregunta';
+  document.getElementById('evento-categoria').value = completo?.categoria || '';
+  document.getElementById('evento-nivel').value = normalizarNivel(completo?.nivel);
+  document.getElementById('evento-duracion').value = completo?.duracion || '';
+  document.getElementById('evento-descripcion').value = completo?.descripcion || '';
+  document.getElementById('evento-instrucciones').value = completo?.instrucciones || '';
+  document.getElementById('evento-fuente').value = completo?.fuente || '';
+  document.getElementById('evento-items').value = itemsATextarea(parsearPasosEvento(completo));
 
   document.getElementById('modal-evento').classList.add('open');
 
@@ -300,26 +377,41 @@ async function abrirModalEvento(item) {
 }
 
 async function guardarEvento() {
+  if (eventosState.guardando) return;
+
+  const items = itemsDesdeTextarea();
   const body = {
     titulo: eventoVal('evento-titulo'),
-    tipo: eventoVal('evento-tipo'),
+    tipo: eventoVal('evento-tipo') || 'pregunta',
     categoria: eventoVal('evento-categoria'),
-    nivel: eventoVal('evento-nivel'),
+    nivel: normalizarNivel(eventoVal('evento-nivel')),
     duracion: eventoVal('evento-duracion'),
     descripcion: eventoVal('evento-descripcion'),
-    modo: itemsDesdeTextarea().length ? 'guia' : 'simple',
+    modo: items.length ? 'guia' : 'simple',
     instrucciones: eventoVal('evento-instrucciones'),
     fuente: eventoVal('evento-fuente'),
-    creado_por: (typeof state !== 'undefined' && state.currentUser && state.currentUser.id) ? state.currentUser.id : null,
-    items: itemsDesdeTextarea()
+    creado_por: (typeof state !== 'undefined' && state.currentUser && state.currentUser.id) ? String(state.currentUser.id) : null,
+    items
   };
 
-  if (!body.titulo) return toast('El título es obligatorio.');
-  if (!body.descripcion) return toast('La descripción es obligatoria.');
+  if (!body.titulo || body.titulo.length < 2) {
+    return toast('El título es obligatorio (mínimo 2 caracteres).');
+  }
+  if (!body.descripcion || body.descripcion.length < 3) {
+    return toast('La descripción es obligatoria.');
+  }
+
+  const btn = document.getElementById('btn-guardar-evento');
+  eventosState.guardando = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+  }
 
   try {
-    const method = eventosState.editandoId ? 'PUT' : 'POST';
-    const url = '/api/eventos' + (eventosState.editandoId ? '/' + encodeURIComponent(eventosState.editandoId) : '');
+    const editId = eventosState.editandoId;
+    const method = editId ? 'PUT' : 'POST';
+    const url = '/api/eventos' + (editId ? '/' + encodeURIComponent(editId) : '');
     const data = await api(method, url, body);
 
     if (data && data.error) {
@@ -328,14 +420,26 @@ async function guardarEvento() {
     }
 
     cerrarModalEvento();
-    toast(eventosState.editandoId ? '✓ Misión actualizada' : '✓ Misión guardada');
-    eventosState.editandoId = null;
+    toast(editId ? '✓ Misión actualizada' : '✓ Misión guardada');
     await loadEventos();
     await cargarProgresoMisiones();
   } catch (err) {
     console.error(err);
     toast('Error al guardar la misión.');
+  } finally {
+    eventosState.guardando = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Guardar misión';
+    }
   }
+}
+
+function filtrarEventosDebounced() {
+  clearTimeout(eventosBuscarTimer);
+  eventosBuscarTimer = setTimeout(() => {
+    loadEventos();
+  }, 280);
 }
 
 async function loadEventos() {
@@ -352,7 +456,12 @@ async function loadEventos() {
     const items = await api('GET', `/api/eventos?q=${q}&tipo=${tipo}&nivel=${nivel}`);
 
     if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('🎯', 'Aún no hay misiones con esos filtros.');
+      eventosCache = [];
+      container.innerHTML = typeof emptyState === 'function'
+        ? emptyState('🎯', 'Aún no hay misiones con esos filtros.')
+        : '<div class="empty-state"><div class="empty-state-text">Aún no hay misiones con esos filtros.</div></div>';
+      await cargarProgresoMisiones();
+      await cargarMisionesAsignadasBox();
       return;
     }
 
@@ -370,28 +479,19 @@ function renderEventoCard(item) {
   const pts = puntosPorNivel(item.nivel);
   const completada = Number(item.completada_total || 0);
   const safeId = escAttr(item.id);
-
-  let soyAdmin = false;
-  try {
-    const userSession = JSON.parse(sessionStorage.getItem('siga_user') || 'null');
-    if (userSession && userSession.rol === 'admin') {
-      soyAdmin = true;
-    }
-  } catch (e) {
-    console.warn('No se pudo validar el rol de administración:', e);
-  }
+  const soyAdmin = esAdminEventos();
 
   return `
     <div class="item-card evento-card ${eventoNivelClass(item.nivel)}">
       <div class="evento-card-top">
         <div class="evento-icon">${eventoIcono(item.tipo)}</div>
-        <div style="flex:1;">
-          <div class="item-title">${esc(item.titulo)}</div>
+        <div style="flex:1;min-width:0;">
+          <div class="item-title">${escHtmlEvento(item.titulo)}</div>
           <div class="item-meta">
-            ${eventoTipoLabel(item.tipo)}
-            ${item.categoria ? ' · ' + esc(item.categoria) : ''}
-            ${item.duracion ? ' · ⏱ ' + esc(item.duracion) : ''}
-            ${item.total_items ? ' · ' + item.total_items + ' pasos' : ''}
+            ${escHtmlEvento(eventoTipoLabel(item.tipo))}
+            ${item.categoria ? ' · ' + escHtmlEvento(item.categoria) : ''}
+            ${item.duracion ? ' · ⏱ ' + escHtmlEvento(item.duracion) : ''}
+            ${item.total_items ? ' · ' + Number(item.total_items) + ' pasos' : ''}
             ${completada ? ' · 🏁 ' + completada + ' vez/veces' : ''}
           </div>
           ${Number(item.asignada_sternberg || 0) ? '<span class="badge badge-asignada">✨ Asignada por SIGy</span>' : ''}
@@ -399,16 +499,16 @@ function renderEventoCard(item) {
         <span class="badge badge-pending mission-badge ${eventoNivelClass(item.nivel)}">${eventoNivelLabel(item.nivel)} · +${pts}</span>
       </div>
 
-      <p class="item-desc evento-desc">${esc(item.descripcion || '')}</p>
+      <p class="item-desc evento-desc">${escHtmlEvento(item.descripcion || '')}</p>
 
       <div class="item-actions">
-        <button class="btn btn-sm" onclick="abrirDetalleEvento('${safeId}')">Abrir</button>
-        <button class="btn btn-sm btn-mision-done" onclick="completarMision('${safeId}')">Cumplida 📸 +${pts}</button>
-        <button class="btn btn-sm" onclick="crearPlanDesdeEvento('${safeId}')">Usar en plan</button>
-        <button class="btn btn-sm" onclick="copiarEvento('${safeId}')">Copiar</button>
+        <button type="button" class="btn btn-sm" onclick="abrirDetalleEvento('${safeId}')">Abrir</button>
+        <button type="button" class="btn btn-sm btn-mision-done" onclick="completarMision('${safeId}')">Cumplida 📸 +${pts}</button>
+        <button type="button" class="btn btn-sm" onclick="crearPlanDesdeEvento('${safeId}')">Usar en plan</button>
+        <button type="button" class="btn btn-sm" onclick="copiarEvento('${safeId}')">Copiar</button>
         ${soyAdmin ? `
-          <button class="btn btn-sm btn-edit" onclick="editarEventoDesdeCache('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="eliminarEvento('${safeId}')">Desactivar</button>
+          <button type="button" class="btn btn-sm btn-edit" onclick="editarEventoDesdeCache('${safeId}')">Editar</button>
+          <button type="button" class="btn btn-sm btn-delete" onclick="eliminarEvento('${safeId}')">Desactivar</button>
         ` : ''}
       </div>
     </div>
@@ -459,43 +559,21 @@ function agruparItems(items) {
 }
 
 function renderDetalleEvento(item) {
-  let listaItems = item.items || [];
-  if (!listaItems.length && item.preguntas) {
-    try {
-      const parsed = typeof item.preguntas === 'string' ? JSON.parse(item.preguntas) : item.preguntas;
-      if (Array.isArray(parsed)) {
-        listaItems = parsed.map((p, idx) => ({
-          orden: p.orden || idx + 1,
-          bloque: p.bloque || 'Guía',
-          contenido: p.contenido || p.texto || ''
-        }));
-      }
-    } catch {}
-  }
-
+  const listaItems = parsearPasosEvento(item);
   const grupos = agruparItems(listaItems);
   const nombres = Object.keys(grupos);
   const pts = puntosPorNivel(item.nivel);
   const safeId = escAttr(item.id);
-
-  let soyAdmin = false;
-  try {
-    const userSession = JSON.parse(sessionStorage.getItem('siga_user') || 'null');
-    if (userSession && userSession.rol === 'admin') {
-      soyAdmin = true;
-    }
-  } catch (e) {
-    console.warn('No se pudo validar el rol de administración:', e);
-  }
+  const soyAdmin = esAdminEventos();
 
   const bloquesHtml = nombres.map(nombre => `
-    <div class="evento-bloque">
-      <div class="evento-bloque-title">${esc(nombre)}</div>
-      <div class="evento-pasos-list">
+    <div class="evento-detalle-bloque evento-bloque">
+      <h3 class="evento-bloque-title">${escHtmlEvento(nombre)}</h3>
+      <div class="evento-pasos-lista evento-pasos-list">
         ${grupos[nombre].map((paso, index) => `
           <div class="evento-paso">
             <div class="evento-paso-num">${index + 1}</div>
-            <div class="evento-paso-text">${esc(paso.contenido)}</div>
+            <div class="evento-paso-text">${escHtmlEvento(paso.contenido || paso.texto || '')}</div>
           </div>
         `).join('')}
       </div>
@@ -504,24 +582,24 @@ function renderDetalleEvento(item) {
 
   return `
     <div class="evento-detalle-header">
-      <div class="evento-icon grande">${eventoIcono(item.tipo)}</div>
+      <div class="evento-icon grande">${eventoIcono(item.tipo, 'lg')}</div>
       <div>
-        <div class="evento-detalle-label">${eventoTipoLabel(item.tipo)} · ${eventoNivelLabel(item.nivel)} · +${pts} pts</div>
-        <h2>${esc(item.titulo)}</h2>
+        <div class="evento-detalle-label">${escHtmlEvento(eventoTipoLabel(item.tipo))} · ${eventoNivelLabel(item.nivel)} · +${pts} pts</div>
+        <h2>${escHtmlEvento(item.titulo)}</h2>
         <div class="item-meta">
-          ${item.categoria ? esc(item.categoria) : 'sin categoría'}
-          ${item.duracion ? ' · ⏱ ' + esc(item.duracion) : ''}
-          ${item.fuente ? ' · ' + esc(item.fuente) : ''}
+          ${item.categoria ? escHtmlEvento(item.categoria) : 'sin categoría'}
+          ${item.duracion ? ' · ⏱ ' + escHtmlEvento(item.duracion) : ''}
+          ${item.fuente ? ' · ' + escHtmlEvento(item.fuente) : ''}
         </div>
       </div>
     </div>
 
-    <p class="evento-detalle-desc">${esc(item.descripcion || '')}</p>
+    <p class="evento-detalle-desc">${escHtmlEvento(item.descripcion || '')}</p>
 
     ${item.instrucciones ? `
       <div class="evento-instrucciones">
         <strong>Cómo hacerla:</strong><br>
-        ${esc(item.instrucciones)}
+        ${escHtmlEvento(item.instrucciones)}
       </div>
     ` : ''}
 
@@ -532,11 +610,11 @@ function renderDetalleEvento(item) {
     `}
 
     <div class="item-actions evento-detalle-actions">
-      <button class="btn btn-sm btn-mision-done" onclick="completarMision('${safeId}')">Marcar cumplida 📸 +${pts}</button>
-      <button class="btn btn-sm" onclick="crearPlanDesdeEvento('${safeId}')">Usar en plan</button>
-      <button class="btn btn-sm" onclick="copiarEventoCompleto('${safeId}')">Copiar guía completa</button>
+      <button type="button" class="btn btn-sm btn-mision-done" onclick="completarMision('${safeId}')">Marcar cumplida 📸 +${pts}</button>
+      <button type="button" class="btn btn-sm" onclick="crearPlanDesdeEvento('${safeId}')">Usar en plan</button>
+      <button type="button" class="btn btn-sm" onclick="copiarEventoCompleto('${safeId}')">Copiar guía completa</button>
       ${soyAdmin ? `
-        <button class="btn btn-sm btn-edit" onclick="editarEventoDesdeDetalle('${safeId}')">Editar</button>
+        <button type="button" class="btn btn-sm btn-edit" onclick="editarEventoDesdeDetalle('${safeId}')">Editar</button>
       ` : ''}
     </div>
   `;
@@ -624,10 +702,6 @@ async function crearPlanDesdeEvento(id) {
 }
 
 // ── EVIDENCIA FOTOGRÁFICA AL CUMPLIR UNA MISIÓN ─────────────────
-// 1) Se verifica que la misión pueda completarse hoy.
-// 2) Se pide una foto obligatoria (se comprime en el navegador).
-// 3) Se envía al backend, que la guarda en misiones_evidencias y
-//    crea un recuerdo compartido para la pareja.
 const evidenciaState = { dataUrl: null, item: null };
 
 const EVIDENCIA_MAX_MB = 15;
@@ -772,10 +846,10 @@ async function enviarEvidenciaMision() {
       toast(`${recompensaTexto(nivel)} +${data.completada?.puntos || puntosPorNivel(nivel)} pts · foto guardada en Recuerdos 📸`);
     }
 
-    if (typeof cargarProgresoGlobal === 'function') {
+    if (typeof sincronizarProgresoRapido === 'function') {
+      await sincronizarProgresoRapido();
+    } else if (typeof cargarProgresoGlobal === 'function') {
       await cargarProgresoGlobal();
-    } else {
-      await cargarProgresoMisiones();
     }
     await loadEventos();
   } catch (err) {
@@ -812,17 +886,17 @@ async function cargarMisionesAsignadasBox() {
           <h3>✨ Asignadas para ustedes por SIGy</h3>
           <p>Basadas en la comparación de sus Tests de Sternberg.</p>
         </div>
-        <button class="btn btn-sm" onclick="navigateTo('analisis'); setTimeout(() => switchAnalisisTab('nuestros'), 150);">Ver análisis</button>
+        <button type="button" class="btn btn-sm" onclick="navigateTo('analisis'); setTimeout(() => { if (typeof switchAnalisisTab === 'function') switchAnalisisTab('nuestros'); }, 150);">Ver análisis</button>
       </div>
       <div class="misiones-asignadas-lista">
         ${pendientes.map(m => `
           <div class="mision-asignada-item">
-            <div class="mision-asignada-dim">${esc(m.dimension)}</div>
-            <div class="mision-asignada-titulo">${eventoIcono(m.tipo)} ${esc(m.titulo)}</div>
-            <div class="mision-asignada-motivo">${esc(m.motivo || '')}</div>
+            <div class="mision-asignada-dim">${escHtmlEvento(m.dimension)}</div>
+            <div class="mision-asignada-titulo" style="display:flex;align-items:center;gap:8px;">${eventoIcono(m.tipo)} <span>${escHtmlEvento(m.titulo)}</span></div>
+            <div class="mision-asignada-motivo">${escHtmlEvento(m.motivo || '')}</div>
             <div class="item-actions">
-              <button class="btn btn-sm" onclick="abrirDetalleEvento('${escAttr(m.evento_id)}')">Abrir</button>
-              <button class="btn btn-sm btn-mision-done" onclick="completarMision('${escAttr(m.evento_id)}')">Cumplida 📸 +${puntosPorNivel(m.nivel)}</button>
+              <button type="button" class="btn btn-sm" onclick="abrirDetalleEvento('${escAttr(m.evento_id)}')">Abrir</button>
+              <button type="button" class="btn btn-sm btn-mision-done" onclick="completarMision('${escAttr(m.evento_id)}')">Cumplida 📸 +${puntosPorNivel(m.nivel)}</button>
             </div>
           </div>
         `).join('')}
@@ -873,19 +947,19 @@ async function sugerirEventoAleatorio() {
     const safeId = escAttr(item.id);
 
     box.innerHTML = `
-      <div class="evento-random-picked ${eventoNivelClass(item.nivel)}">
+      <div class="evento-random-picked ${eventoNivelClass(item.nivel)}" style="width:100%;">
         <div class="evento-card-top">
           <div class="evento-icon">${eventoIcono(item.tipo)}</div>
-          <div style="flex:1;">
-            <div class="item-title">${esc(item.titulo)}</div>
-            <div class="item-meta">${eventoTipoLabel(item.tipo)} · ${eventoNivelLabel(item.nivel)} · +${pts} pts</div>
+          <div style="flex:1;min-width:0;">
+            <div class="item-title">${escHtmlEvento(item.titulo)}</div>
+            <div class="item-meta">${escHtmlEvento(eventoTipoLabel(item.tipo))} · ${eventoNivelLabel(item.nivel)} · +${pts} pts</div>
           </div>
         </div>
-        <p class="item-desc">${esc(item.descripcion || '')}</p>
+        <p class="item-desc">${escHtmlEvento(item.descripcion || '')}</p>
         <div class="item-actions">
-          <button class="btn btn-sm" onclick="abrirDetalleEvento('${safeId}')">Abrir</button>
-          <button class="btn btn-sm btn-mision-done" onclick="completarMision('${safeId}')">Cumplida 📸 +${pts}</button>
-          <button class="btn btn-sm" onclick="crearPlanDesdeEvento('${safeId}')">Usar en plan</button>
+          <button type="button" class="btn btn-sm" onclick="abrirDetalleEvento('${safeId}')">Abrir</button>
+          <button type="button" class="btn btn-sm btn-mision-done" onclick="completarMision('${safeId}')">Cumplida 📸 +${pts}</button>
+          <button type="button" class="btn btn-sm" onclick="crearPlanDesdeEvento('${safeId}')">Usar en plan</button>
         </div>
       </div>
     `;
@@ -898,9 +972,25 @@ async function sugerirEventoAleatorio() {
 async function cargarProgresoMisiones() {
   try {
     const data = await api('GET', '/api/eventos/progreso');
-    if (!data || data.error) return;
+    if (!data || data.error || data.skipped) return;
 
-    const nivel = data.nivel || {};
+    if (typeof pintarProgresoEnUI === 'function') {
+      pintarProgresoEnUI(data);
+    }
+
+    try {
+      const uid = (typeof state !== 'undefined' && state.currentUser?.id) ? state.currentUser.id : 'default';
+      localStorage.setItem('siga_progreso_' + uid, JSON.stringify(data));
+    } catch {}
+
+    const nivelObj = (data.nivel && typeof data.nivel === 'object') ? data.nivel : {};
+    const nivelNum = nivelObj.nivel ?? (typeof data.nivel === 'number' ? data.nivel : 1);
+    const nivelNombre = nivelObj.nombre || data.nombre_nivel || 'Primeros destellos';
+    const nivelEmoji = nivelObj.emoji || '🏆';
+    const puntos = Number(data.puntos ?? data.puntos_totales ?? 0);
+    const progresoPct = Number(nivelObj.progreso ?? data.progreso ?? 0);
+    const siguiente = nivelObj.siguiente ?? data.siguiente_nivel ?? null;
+    const faltan = nivelObj.faltan ?? (siguiente ? Math.max(0, siguiente - puntos) : 0);
 
     const puntosEl = document.getElementById('misiones-puntos-total');
     const nombreEl = document.getElementById('misiones-nivel-nombre');
@@ -908,18 +998,18 @@ async function cargarProgresoMisiones() {
     const barEl = document.getElementById('misiones-progress-bar');
     const detalleEl = document.getElementById('misiones-progreso-detalle');
 
-    if (puntosEl) puntosEl.textContent = data.puntos || 0;
-    if (nombreEl) nombreEl.textContent = `${nivel.emoji || '🏆'} Nivel ${nivel.nivel || 1} — ${nivel.nombre || 'Primeros destellos'}`;
+    if (puntosEl) puntosEl.textContent = puntos;
+    if (nombreEl) nombreEl.textContent = `${nivelEmoji} Nivel ${nivelNum} — ${nivelNombre}`;
     if (textoEl) textoEl.textContent = `${data.completadas || 0} misiones cumplidas · ${data.hoy || 0} hoy`;
-    if (barEl) barEl.style.width = `${nivel.progreso || 0}%`;
+    if (barEl) barEl.style.width = `${progresoPct}%`;
     if (detalleEl) {
-      detalleEl.textContent = nivel.siguiente
-        ? `${data.puntos || 0} / ${nivel.siguiente} pts · faltan ${nivel.faltan || 0}`
-        : `${data.puntos || 0} pts · nivel máximo simbólico`;
+      detalleEl.textContent = siguiente
+        ? `${puntos} / ${siguiente} pts · faltan ${faltan}`
+        : `${puntos} pts · nivel máximo simbólico`;
     }
 
     const hero = document.getElementById('evento-random-box');
-    if (hero && !hero.dataset.progresoPintado && data.puntos) {
+    if (hero && !hero.dataset.progresoPintado && puntos) {
       hero.dataset.progresoPintado = '1';
     }
   } catch (err) {
@@ -942,6 +1032,7 @@ function lanzarConfettiMision() {
 }
 
 window.loadEventos = loadEventos;
+window.filtrarEventosDebounced = filtrarEventosDebounced;
 window.abrirModalEvento = abrirModalEvento;
 window.cerrarModalEvento = cerrarModalEvento;
 window.guardarEvento = guardarEvento;
