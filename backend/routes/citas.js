@@ -12,7 +12,7 @@ const { requireAuth } = require('../middleware/auth');
 const V = require('../utils/validaciones');
 
 const ESTADOS_CITA = ['pendiente', 'cumplida', 'cancelada'];
-const FILTRO_PAREJA = `(usuario_id = $1 OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = $1))`;
+const FILTRO_PAREJA = `(usuario_id::text = $1 OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1))`;
 
 function fechaISO(valor) {
   if (!valor) return '';
@@ -68,7 +68,7 @@ router.get('/', requireAuth, async (req, res) => {
       FROM citas
       WHERE ${FILTRO_PAREJA} AND eliminado_en IS NULL
       ORDER BY (fecha IS NULL) ASC, fecha ASC, hora ASC
-    `, [req.user.id]);
+    `, [String(req.user.id)]);
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -86,7 +86,7 @@ router.post('/', requireAuth, async (req, res) => {
       `INSERT INTO citas (id, titulo, lugar, descripcion, fecha, hora, estado, usuario_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [id, V.texto(b.titulo), V.texto(b.lugar) || null, V.texto(b.descripcion) || null,
-       V.texto(b.fecha) || null, V.texto(b.hora) || null, V.texto(b.estado) || 'pendiente', req.user.id]
+       V.texto(b.fecha) || null, V.texto(b.hora) || null, V.texto(b.estado) || 'pendiente', String(req.user.id)]
     );
     res.json({ ok: true, id });
   } catch (err) {
@@ -98,8 +98,8 @@ router.put('/:id', requireAuth, async (req, res) => {
   const b = req.body || {};
   try {
     const previoRes = await pool.query(
-      `SELECT * FROM citas WHERE id = $2 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
-      [req.user.id, req.params.id]
+      `SELECT * FROM citas WHERE id::text = $2 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
+      [String(req.user.id), String(req.params.id)]
     );
     const previo = previoRes.rows[0];
     if (!previo) return res.status(404).json({ error: 'No encontrado o sin permisos' });
@@ -110,9 +110,9 @@ router.put('/:id', requireAuth, async (req, res) => {
     await pool.query(
       `UPDATE citas
        SET titulo = $2, lugar = $3, descripcion = $4, fecha = $5, hora = $6, estado = $7
-       WHERE id = $8 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
-      [req.user.id, V.texto(b.titulo), V.texto(b.lugar) || null, V.texto(b.descripcion) || null,
-       V.texto(b.fecha) || null, V.texto(b.hora) || null, V.texto(b.estado) || 'pendiente', req.params.id]
+       WHERE id::text = $8 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
+      [String(req.user.id), V.texto(b.titulo), V.texto(b.lugar) || null, V.texto(b.descripcion) || null,
+       V.texto(b.fecha) || null, V.texto(b.hora) || null, V.texto(b.estado) || 'pendiente', String(req.params.id)]
     );
     res.json({ ok: true });
   } catch (err) {
@@ -125,8 +125,8 @@ router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
       `UPDATE citas SET eliminado_en = NOW()
-       WHERE id = $2 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
-      [req.user.id, req.params.id]
+       WHERE id::text = $2 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
+      [String(req.user.id), String(req.params.id)]
     );
     const afectados = result.rowCount ?? result.affectedRows ?? 0;
     if (afectados === 0) return res.status(404).json({ error: 'No encontrado o sin permisos' });
@@ -138,43 +138,40 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
 // =========================================================
 // BUZÓN DE SOLICITUDES DE CITAS (aislado por pareja)
-// Flujo: A propone → B acepta / rechaza / reagenda.
-// Si B reagenda, el turno pasa a A, que acepta o rechaza.
-// Al aceptar, la propuesta se convierte en un plan en "citas".
 // =========================================================
 
 async function obtenerParejaActiva(usuarioId) {
   const r = await pool.query(
     `SELECT p.id, COALESCE(p.display_name, p.nombre, p.usuario) AS nombre
      FROM usuarios u
-     JOIN usuarios p ON p.id = u.pareja_id
-     WHERE u.id = $1 AND p.activo = 1 AND p.eliminado_en IS NULL`,
-    [usuarioId]
+     JOIN usuarios p ON p.id::text = u.pareja_id::text
+     WHERE u.id::text = $1 AND p.activo = 1 AND p.eliminado_en IS NULL`,
+    [String(usuarioId)]
   );
   return r.rows[0] || null;
 }
 
 async function obtenerPropuesta(id, usuarioId) {
+  const uid = String(usuarioId);
   const r = await pool.query(
     `SELECT * FROM siga_propuestas_citas
-     WHERE id = $1 AND eliminado_en IS NULL
-       AND (remitente_id = $2 OR destinatario_id = $2)`,
-    [id, usuarioId]
+     WHERE id::text = $1 AND eliminado_en IS NULL
+       AND (remitente_id::text = $2 OR destinatario_id::text = $2)`,
+    [String(id), uid]
   );
   return r.rows[0] || null;
 }
 
 // 1. Ver las propuestas de la pareja (enviadas y recibidas)
 router.get('/propuestas/todas', requireAuth, async (req, res) => {
-  const uid = req.user.id;
+  const uid = String(req.user.id);
   try {
-    // Las propuestas sin responder cuya fecha ya pasó quedan "vencidas" (no se borran)
     await pool.query(
       `UPDATE siga_propuestas_citas
        SET estado = 'vencida'
        WHERE estado IN ('pendiente', 'reagendada')
          AND fecha < $1
-         AND (remitente_id = $2 OR destinatario_id = $2)`,
+         AND (remitente_id::text = $2 OR destinatario_id::text = $2)`,
       [V.hoyISO(), uid]
     );
 
@@ -184,9 +181,9 @@ router.get('/propuestas/todas', requireAuth, async (req, res) => {
              COALESCE(r.display_name, r.nombre, r.usuario) AS remitente_nombre,
              COALESCE(d.display_name, d.nombre, d.usuario) AS destinatario_nombre
       FROM siga_propuestas_citas p
-      LEFT JOIN usuarios r ON r.id = p.remitente_id
-      LEFT JOIN usuarios d ON d.id = p.destinatario_id
-      WHERE (p.remitente_id = $1 OR p.destinatario_id = $1)
+      LEFT JOIN usuarios r ON r.id::text = p.remitente_id::text
+      LEFT JOIN usuarios d ON d.id::text = p.destinatario_id::text
+      WHERE (p.remitente_id::text = $1 OR p.destinatario_id::text = $1)
         AND p.eliminado_en IS NULL
       ORDER BY CASE WHEN p.estado IN ('pendiente', 'reagendada') THEN 0 ELSE 1 END,
                p.creado_en DESC
@@ -199,9 +196,9 @@ router.get('/propuestas/todas', requireAuth, async (req, res) => {
       ...p,
       fecha: fechaISO(p.fecha),
       hora: p.hora ? String(p.hora).slice(0, 5) : null,
-      soy_remitente: String(p.remitente_id) === String(uid),
-      puedo_responder: ['pendiente', 'reagendada'].includes(p.estado) && String(p.turno_de) === String(uid),
-      puedo_cancelar: ['pendiente', 'reagendada'].includes(p.estado) && String(p.turno_de) !== String(uid)
+      soy_remitente: String(p.remitente_id) === uid,
+      puedo_responder: ['pendiente', 'reagendada'].includes(p.estado) && String(p.turno_de) === uid,
+      puedo_cancelar: ['pendiente', 'reagendada'].includes(p.estado) && String(p.turno_de) !== uid
     }));
 
     res.json({ ok: true, tiene_pareja: !!pareja, pareja, propuestas: items });
@@ -214,7 +211,7 @@ router.get('/propuestas/todas', requireAuth, async (req, res) => {
 // 2. Enviar nueva propuesta a la pareja
 router.post('/propuestas/nueva', requireAuth, async (req, res) => {
   const { titulo, descripcion, lugar, fecha, hora } = req.body || {};
-  const uid = req.user.id;
+  const uid = String(req.user.id);
 
   const error = V.primero(
     V.requerido(titulo, 'El título de la propuesta', { min: 2, max: 200 }),
@@ -235,7 +232,7 @@ router.post('/propuestas/nueva', requireAuth, async (req, res) => {
       `INSERT INTO siga_propuestas_citas
         (id, remitente_id, destinatario_id, turno_de, titulo, descripcion, lugar, fecha, hora, estado)
        VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, 'pendiente')`,
-      [id, uid, pareja.id, V.texto(titulo), V.texto(descripcion) || null, V.texto(lugar) || null,
+      [id, uid, String(pareja.id), V.texto(titulo), V.texto(descripcion) || null, V.texto(lugar) || null,
        V.texto(fecha), V.texto(hora).slice(0, 5)]
     );
 
@@ -250,7 +247,7 @@ router.post('/propuestas/nueva', requireAuth, async (req, res) => {
 // 3. Responder (aceptada / rechazada / reagendada)
 router.put('/propuestas/:id/responder', requireAuth, async (req, res) => {
   const { estado, fecha, hora, mensaje } = req.body || {};
-  const uid = req.user.id;
+  const uid = String(req.user.id);
 
   const errBase = V.primero(
     V.enLista(estado, ['aceptada', 'rechazada', 'reagendada'], 'La respuesta'),
@@ -265,12 +262,12 @@ router.put('/propuestas/:id/responder', requireAuth, async (req, res) => {
     if (!['pendiente', 'reagendada'].includes(p.estado)) {
       return res.status(409).json({ ok: false, error: `Esta propuesta ya fue ${p.estado}.` });
     }
-    if (String(p.turno_de) !== String(uid)) {
+    if (String(p.turno_de) !== uid) {
       return res.status(403).json({ ok: false, error: 'Estás esperando la respuesta de tu pareja; no puedes responder tu propia propuesta.' });
     }
 
     const mensajeLimpio = V.texto(mensaje) || null;
-    const otro = String(p.remitente_id) === String(uid) ? p.destinatario_id : p.remitente_id;
+    const otro = String(p.remitente_id) === uid ? String(p.destinatario_id) : String(p.remitente_id);
 
     if (estado === 'reagendada') {
       const errFecha = V.momentoNoPasado(fecha, hora, 'La nueva fecha y hora');
@@ -280,8 +277,8 @@ router.put('/propuestas/:id/responder', requireAuth, async (req, res) => {
         `UPDATE siga_propuestas_citas
          SET estado = 'reagendada', fecha = $1, hora = $2, ultimo_mensaje = $3,
              respondido_por = $4, turno_de = $5
-         WHERE id = $6`,
-        [V.texto(fecha), V.texto(hora).slice(0, 5), mensajeLimpio, uid, otro, p.id]
+         WHERE id::text = $6`,
+        [V.texto(fecha), V.texto(hora).slice(0, 5), mensajeLimpio, uid, otro, String(p.id)]
       );
     } else if (estado === 'aceptada') {
       const fechaProp = fechaISO(p.fecha);
@@ -298,20 +295,20 @@ router.put('/propuestas/:id/responder', requireAuth, async (req, res) => {
       await pool.query(
         `INSERT INTO citas (id, titulo, lugar, descripcion, fecha, hora, estado, usuario_id, propuesta_id)
          VALUES ($1, $2, $3, $4, $5, $6, 'pendiente', $7, $8)`,
-        [citaId, p.titulo, p.lugar || null, descripcion, fechaProp, horaProp, p.remitente_id, p.id]
+        [citaId, p.titulo, p.lugar || null, descripcion, fechaProp, horaProp, String(p.remitente_id), String(p.id)]
       );
       await pool.query(
         `UPDATE siga_propuestas_citas
          SET estado = 'aceptada', ultimo_mensaje = $1, respondido_por = $2, cita_id = $3, turno_de = NULL
-         WHERE id = $4`,
-        [mensajeLimpio, uid, citaId, p.id]
+         WHERE id::text = $4`,
+        [mensajeLimpio, uid, citaId, String(p.id)]
       );
     } else {
       await pool.query(
         `UPDATE siga_propuestas_citas
          SET estado = 'rechazada', ultimo_mensaje = $1, respondido_por = $2, turno_de = NULL
-         WHERE id = $3`,
-        [mensajeLimpio, uid, p.id]
+         WHERE id::text = $3`,
+        [mensajeLimpio, uid, String(p.id)]
       );
     }
 
@@ -325,22 +322,22 @@ router.put('/propuestas/:id/responder', requireAuth, async (req, res) => {
 
 // 4. Cancelar una propuesta propia que aún espera respuesta
 router.put('/propuestas/:id/cancelar', requireAuth, async (req, res) => {
-  const uid = req.user.id;
+  const uid = String(req.user.id);
   try {
     const p = await obtenerPropuesta(req.params.id, uid);
     if (!p) return res.status(404).json({ ok: false, error: 'Propuesta no encontrada.' });
     if (!['pendiente', 'reagendada'].includes(p.estado)) {
       return res.status(409).json({ ok: false, error: `Esta propuesta ya fue ${p.estado}.` });
     }
-    if (String(p.turno_de) === String(uid)) {
+    if (String(p.turno_de) === uid) {
       return res.status(403).json({ ok: false, error: 'Te toca responder esta propuesta: acéptala, recházala o reagéndala.' });
     }
 
     await pool.query(
       `UPDATE siga_propuestas_citas
        SET estado = 'cancelada', respondido_por = $1, turno_de = NULL
-       WHERE id = $2`,
-      [uid, p.id]
+       WHERE id::text = $2`,
+      [uid, String(p.id)]
     );
     res.json({ ok: true });
   } catch (err) {
