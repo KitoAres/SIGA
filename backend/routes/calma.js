@@ -6,6 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 // GET /api/calma/estado
 router.get('/estado', requireAuth, async (req, res) => {
   try {
+    const userId = String(req.user.id);
     const result = await pool.query(
       `SELECT
           mc.id,
@@ -20,12 +21,15 @@ router.get('/estado', requireAuth, async (req, res) => {
           u.color_perfil,
           u.rol
        FROM modo_calma mc
-       LEFT JOIN usuarios u ON u.id = mc.usuario_id
-       WHERE mc.activo = 1 
-         AND (mc.usuario_id = $1 OR mc.usuario_id = (SELECT pareja_id FROM usuarios WHERE id = $1))
+       LEFT JOIN usuarios u ON u.id::text = mc.usuario_id::text
+       WHERE mc.activo = 1
+         AND (
+           mc.usuario_id::text = $1
+           OR mc.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1)
+         )
        ORDER BY mc.creado_en DESC
        LIMIT 1`,
-      [req.user.id]
+      [userId]
     );
 
     if (!result.rows.length) {
@@ -53,6 +57,7 @@ router.get('/estado', requireAuth, async (req, res) => {
 // GET /api/calma/activa
 router.get('/activa', requireAuth, async (req, res) => {
   try {
+    const userId = String(req.user.id);
     const result = await pool.query(
       `SELECT
           mc.id,
@@ -67,12 +72,15 @@ router.get('/activa', requireAuth, async (req, res) => {
           u.color_perfil,
           u.rol
        FROM modo_calma mc
-       LEFT JOIN usuarios u ON u.id = mc.usuario_id
+       LEFT JOIN usuarios u ON u.id::text = mc.usuario_id::text
        WHERE mc.activo = 1
-         AND (mc.usuario_id = $1 OR mc.usuario_id = (SELECT pareja_id FROM usuarios WHERE id = $1))
+         AND (
+           mc.usuario_id::text = $1
+           OR mc.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1)
+         )
        ORDER BY mc.creado_en DESC
        LIMIT 1`,
-      [req.user.id]
+      [userId]
     );
 
     if (!result.rows.length) {
@@ -95,7 +103,7 @@ router.get('/activa', requireAuth, async (req, res) => {
 
 // POST /api/calma/activar
 router.post('/activar', requireAuth, async (req, res) => {
-  const usuario_id = req.user.id;
+  const usuario_id = String(req.user.id);
   const { mensaje } = req.body;
 
   if (mensaje && String(mensaje).trim().length > 300) {
@@ -106,7 +114,7 @@ router.post('/activar', requireAuth, async (req, res) => {
     const usuarioResult = await pool.query(
       `SELECT id, usuario, nombre, display_name, rol
        FROM usuarios
-       WHERE id = $1`,
+       WHERE id::text = $1`,
       [usuario_id]
     );
 
@@ -130,8 +138,11 @@ router.post('/activar', requireAuth, async (req, res) => {
     await pool.query(
       `UPDATE modo_calma
        SET activo = 0
-       WHERE activo = 1 
-         AND (usuario_id = $1 OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = $1))`,
+       WHERE activo = 1
+         AND (
+           usuario_id::text = $1
+           OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1)
+         )`,
       [usuario_id]
     );
 
@@ -139,20 +150,15 @@ router.post('/activar', requireAuth, async (req, res) => {
       `INSERT INTO modo_calma
          (usuario_id, fecha_inicio, fecha_fin, mensaje, activo)
        VALUES
-         ($1, CURRENT_DATE, CURRENT_DATE, $2, 1)`,
+         ($1, CURRENT_DATE, CURRENT_DATE, $2, 1)
+       RETURNING *`,
       [
         usuario_id,
         mensaje || 'Estoy en modo avión. No estoy disponible por ahora.'
       ]
     );
 
-    let modoCreado = insert.rows?.[0] || null;
-    const insertedId = modoCreado?.id || insert.insertId;
-
-    if (!modoCreado && insertedId) {
-      const fetchNew = await pool.query(`SELECT * FROM modo_calma WHERE id = $1`, [insertedId]);
-      modoCreado = fetchNew.rows[0] || null;
-    }
+    const modoCreado = insert.rows?.[0] || null;
 
     res.json({
       ok: true,
@@ -171,14 +177,17 @@ router.post('/activar', requireAuth, async (req, res) => {
 
 // POST /api/calma/desactivar
 router.post('/desactivar', requireAuth, async (req, res) => {
-  const usuario_id = req.user.id;
+  const usuario_id = String(req.user.id);
 
   try {
     const activo = await pool.query(
       `SELECT id, usuario_id
        FROM modo_calma
        WHERE activo = 1
-         AND (usuario_id = $1 OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = $1))
+         AND (
+           usuario_id::text = $1
+           OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1)
+         )
        ORDER BY creado_en DESC
        LIMIT 1`,
       [usuario_id]
@@ -194,7 +203,7 @@ router.post('/desactivar', requireAuth, async (req, res) => {
 
     const modo = activo.rows[0];
 
-    if (String(modo.usuario_id) !== String(usuario_id)) {
+    if (String(modo.usuario_id) !== usuario_id) {
       return res.status(403).json({
         ok: false,
         error: 'Solo quien activó Modo avión puede desactivarlo.'
@@ -204,8 +213,8 @@ router.post('/desactivar', requireAuth, async (req, res) => {
     await pool.query(
       `UPDATE modo_calma
        SET activo = 0
-       WHERE id = $1`,
-      [modo.id]
+       WHERE id::text = $1`,
+      [String(modo.id)]
     );
 
     res.json({
