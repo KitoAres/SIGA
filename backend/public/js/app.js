@@ -1,455 +1,307 @@
+/* ============================================================
+   SIGA — app.js (Versión Corregida con Barra Lateral Colapsable,
+   Escapado Seguro de Atributos y Soporte Total de Perfil)
+   ============================================================ */
+
 'use strict';
 
-// ── ESTADO GLOBAL ──────────────────────────────────────────────
+// ── ESTADO GLOBAL ──────────────────────────────────────────
 const state = {
   currentPage: 'dashboard',
-  modal: { type: null, id: null },
-  cartaId: null,
-  cartaOriginal: '',
   currentUser: null,
+  tiempoUser: null,
+  modalType: null,
+  modalEditId: null
 };
 
-// ── HELPERS ────────────────────────────────────────────────────
-function $(id) { return document.getElementById(id); }
+const API_BASE = '';
 
-function toast(msg) {
-  const t = document.createElement('div');
-  t.className = 'toast';
-  t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2800);
+// ── ESCAPE HTML & ATRIBUTOS SEGURO ─────────────────────────
+function esc(str) {
+  if (str === undefined || str === null) return '';
+  const mapa = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+  return String(str).replace(/[&<>"']/g, (m) => mapa[m]);
 }
 
-async function api(method, url, body) {
-  const token = sessionStorage.getItem('siga_token');
-  const esRutaPublicaAuth =
-    url.includes('/api/auth/login') ||
-    url.includes('/api/auth/register') ||
-    url.includes('/api/auth/recuperar');
+function escAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/`/g, '&#96;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
-  // Evita disparar errores 401 en consola antes de iniciar sesión
-  if (!token && !esRutaPublicaAuth) {
-    return { ok: false, skipped: true };
-  }
-
+// ── API HELPER ─────────────────────────────────────────────
+async function api(method, path, body) {
   const opts = {
     method,
-    headers: {
-      'Content-Type': 'application/json'
-    }
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin'
   };
-
-  if (token) {
-    opts.headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const res = await fetch(API_BASE + path, opts);
+  if (res.status === 401 && path !== '/api/auth/login') {
+    state.currentUser = null;
+    try { sessionStorage.removeItem('siga_user'); } catch {}
+    document.getElementById('app').classList.remove('visible');
+    document.getElementById('login-screen').style.display = 'flex';
+    return { error: 'Sesión expirada. Inicia sesión nuevamente.' };
   }
-
-  if (body) {
-    opts.body = JSON.stringify(body);
-  }
-
-  let res;
-
-  try {
-    res = await fetch(url, opts);
-  } catch (err) {
-    console.error('FETCH FALLÓ:', err);
-    throw new Error('Fetch falló: ' + err.message);
-  }
-
-  const text = await res.text();
-  let data = {};
-
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch (err) {
-    console.error('RESPUESTA NO JSON DEL SERVIDOR:', text);
-    throw new Error(
-      'Servidor respondió HTML/texto. Status ' + res.status + '. Respuesta: ' + text.slice(0, 120)
-    );
-  }
-
-  if (res.status === 401 && !esRutaPublicaAuth) {
-    sessionStorage.removeItem('siga_token');
-    sessionStorage.removeItem('siga_user');
-  }
-
-  // Cuenta desactivada o quitada por el admin (borrado lógico): cerrar sesión
-  if (res.status === 403 && !esRutaPublicaAuth && data && /desactivada/i.test(data.error || '')) {
-    toast(data.error);
-    if (typeof doLogout === 'function') doLogout();
-  }
-
-  if (!res.ok) {
-    console.error('ERROR API:', data);
-  }
-
-  return data;
+  return res.json();
 }
 
-function normalizarFecha(fecha) {
-  if (!fecha) return '';
-  if (typeof fecha === 'string' && fecha.includes('T')) {
-    return fecha.split('T')[0];
-  }
-  if (typeof fecha === 'string') {
-    return fecha.substring(0, 10);
-  }
-  return '';
+// ── TOAST ──────────────────────────────────────────────────
+function toast(msg) {
+  const existing = document.querySelector('.toast');
+  if (existing) existing.remove();
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
 }
 
-function formatDate(d) {
-  const fecha = normalizarFecha(d);
-  if (!fecha) return '';
+// ── FORMATO FECHA ──────────────────────────────────────────
+function normalizarFecha(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return val.toISOString().split('T')[0];
+  }
+  const s = String(val).trim();
+  if (!s) return '';
+  if (s.includes('T')) return s.split('T')[0];
+  if (s.includes(' ')) return s.split(' ')[0];
+  return s;
+}
 
-  const date = new Date(fecha + 'T12:00:00');
-  if (isNaN(date.getTime())) return 'Fecha por revisar';
+function formatFecha(fechaStr) {
+  const limpia = normalizarFecha(fechaStr);
+  if (!limpia) return 'Sin fecha';
+  const partes = limpia.split('-');
+  if (partes.length < 3) return limpia;
+  const [y, m, d] = partes;
+  const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  return `${parseInt(d, 10)} ${meses[parseInt(m, 10) - 1] || m} ${y}`;
+}
 
-  return date.toLocaleDateString('es-BO', {
+function formatFechaLarga(fechaStr) {
+  const limpia = normalizarFecha(fechaStr);
+  if (!limpia) return '';
+  const partes = limpia.split('-');
+  if (partes.length < 3) return limpia;
+  const [y, m, d] = partes;
+  const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+    'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const fecha = new Date(parseInt(y, 10), parseInt(m, 10) - 1, parseInt(d, 10));
+  const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  return `${dias[fecha.getDay()]} ${parseInt(d, 10)} de ${meses[parseInt(m, 10) - 1]} ${y}`;
+}
+
+function formatHora(horaStr) {
+  if (!horaStr) return '';
+  return String(horaStr).slice(0, 5);
+}
+
+function formatFechaHora(fechaStr) {
+  if (!fechaStr) return '';
+  const d = new Date(fechaStr);
+  if (Number.isNaN(d.getTime())) return String(fechaStr);
+  return d.toLocaleString('es-BO', {
+    day: '2-digit',
+    month: 'short',
     year: 'numeric',
-    month: 'long',
-    day: 'numeric'
+    hour: '2-digit',
+    minute: '2-digit'
   });
 }
 
-function formatFechaCorta(d) {
-  const fecha = normalizarFecha(d);
-  if (!fecha) {
-    return { dia: '♡', mes: 'MATCH', texto: 'Fecha por revisar' };
-  }
-  const date = new Date(fecha + 'T12:00:00');
-  if (isNaN(date.getTime())) {
-    return { dia: '♡', mes: 'MATCH', texto: 'Fecha por revisar' };
-  }
-  return {
-    dia: date.getDate(),
-    mes: date.toLocaleDateString('es-BO', { month: 'short' }).toUpperCase(),
-    texto: date.toLocaleDateString('es-BO', { weekday: 'long' })
-  };
-}
-
-function formatFechaLarga(d) {
-  const fecha = normalizarFecha(d);
-  if (!fecha) return 'Fecha por revisar';
-  const date = new Date(fecha + 'T12:00:00');
-  if (isNaN(date.getTime())) return 'Fecha por revisar';
-  return date.toLocaleDateString('es-BO', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
-}
-
-// ── VALIDACIONES DE FORMULARIOS (espejo de utils/validaciones.js) ──
-function hoyLocalISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function ahoraLocalHHMM() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function esUrlValida(valor) {
-  try {
-    const u = new URL(valor);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-function errorLongitud(valor, campo, min, max) {
-  const v = String(valor || '').trim();
-  if (min && v.length < min) return `${campo} debe tener al menos ${min} caracteres.`;
-  if (max && v.length > max) return `${campo} no puede superar ${max} caracteres.`;
-  return '';
-}
-
-function fechaEsPasada(fecha) {
-  return !!fecha && fecha < hoyLocalISO();
-}
-
-function fechaEsFutura(fecha) {
-  return !!fecha && fecha > hoyLocalISO();
-}
-
-function momentoEsPasado(fecha, hora) {
-  if (!fecha) return false;
-  if (fecha < hoyLocalISO()) return true;
-  return fecha === hoyLocalISO() && !!hora && hora.slice(0, 5) <= ahoraLocalHHMM();
-}
-
-function actualizarVisibilidadAdminNav() {
-  try {
-    const user = state.currentUser || JSON.parse(sessionStorage.getItem('siga_user') || 'null');
-    const navAdmin = $('nav-admin-panel');
-    if (!navAdmin) return;
-    navAdmin.style.display = (user && user.rol === 'admin') ? 'flex' : 'none';
-  } catch {}
-}
-
-// ── CACHÉ INSTANTÁNEA DE PROGRESO / NIVEL ──────────────────────
-function normalizarDatosProgreso(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const d = (raw.progreso && typeof raw.progreso === 'object') ? raw.progreso : raw;
-
-  const puntos = Number(
-    d.puntos ?? d.puntos_totales ?? d.total_puntos ?? d.puntaje ?? d.total ?? d.puntos_pareja ?? 0
-  );
-
-  const nivelObj = (d.nivel && typeof d.nivel === 'object') ? d.nivel : null;
-  const nivelNum = Number(
-    nivelObj
-      ? (nivelObj.numero ?? nivelObj.nivel ?? nivelObj.level ?? nivelObj.id ?? 1)
-      : (d.nivel ?? d.nivel_numero ?? (Math.floor(puntos / 100) + 1))
-  );
-
-  const nombreCrudo = String(
-    nivelObj
-      ? (nivelObj.nombre ?? nivelObj.titulo ?? nivelObj.name ?? '')
-      : (d.nombre_nivel ?? d.nivel_nombre ?? d.titulo ?? '')
-  ).trim();
-
-  let tituloNivel = `Nivel ${nivelNum}`;
-  if (nombreCrudo) {
-    tituloNivel = /^nivel\b/i.test(nombreCrudo)
-      ? nombreCrudo
-      : `Nivel ${nivelNum} — ${nombreCrudo}`;
-  }
-
-  const minNivel = Number(d.min_nivel ?? d.nivel_min ?? nivelObj?.min ?? nivelObj?.puntos_min ?? 0);
-  const maxNivel = Number(
-    d.siguiente_nivel ?? d.meta_nivel ?? d.nivel_max ?? nivelObj?.max ?? nivelObj?.puntos_max ?? nivelObj?.siguiente ?? 100
-  );
-
-  let enNivel, metaNivel, pct;
-  if (d.progreso_actual !== undefined && d.progreso_actual !== null) {
-    enNivel = Number(d.progreso_actual);
-    metaNivel = maxNivel || 100;
-    pct = Math.min(100, Math.max(0, Math.round((enNivel / metaNivel) * 100)));
-  } else {
-    enNivel = puntos;
-    metaNivel = maxNivel > 0 ? maxNivel : 100;
-    const rango = Math.max(1, metaNivel - minNivel);
-    const avance = Math.max(0, puntos - minNivel);
-    pct = Math.min(100, Math.max(0, Math.round((avance / rango) * 100)));
-  }
-
-  const completadas = d.completadas ?? d.misiones_completadas ?? d.total_completadas;
-  const hoy = d.hoy ?? d.completadas_hoy;
-
-  return {
-    puntos,
-    nivel: nivelNum,
-    titulo: tituloNivel,
-    enNivel,
-    metaNivel,
-    pct,
-    completadas: completadas !== undefined ? Number(completadas) : null,
-    hoy: hoy !== undefined ? Number(hoy) : null
-  };
-}
-
-function pintarProgresoEnUI(raw) {
-  const info = normalizarDatosProgreso(raw);
-  if (!info) return;
-
-  const dashCard = document.querySelector('.misiones-dashboard-card');
-
-  const elTitulo =
-    $('progreso-nivel-titulo') ||
-    $('nivel-titulo') ||
-    $('dashboard-nivel-titulo') ||
-    (dashCard && dashCard.querySelector('.misiones-dashboard-title'));
-
-  const elSub =
-    $('progreso-nivel-sub') ||
-    $('dashboard-nivel-sub') ||
-    (dashCard && dashCard.querySelector('.misiones-dashboard-sub'));
-
-  const elPuntos =
-    $('progreso-puntos') ||
-    $('nivel-puntos') ||
-    $('dashboard-puntos') ||
-    (dashCard && dashCard.querySelector('.misiones-dashboard-points'));
-
-  const elBarra =
-    $('progreso-barra') ||
-    $('nivel-barra') ||
-    $('dashboard-progreso-barra') ||
-    (dashCard && dashCard.querySelector('.misiones-progress-bar'));
-
-  const elMeta =
-    $('progreso-siguiente') ||
-    $('nivel-siguiente') ||
-    $('dashboard-siguiente') ||
-    (dashCard && dashCard.querySelector('.misiones-dashboard-footer span'));
-
-  if (elTitulo) elTitulo.textContent = `✨ ${info.titulo}`;
-  if (elSub && info.completadas !== null) {
-    elSub.textContent = `${info.completadas} misiones cumplidas${info.hoy !== null ? ` · ${info.hoy} hoy` : ''}`;
-  }
-  if (elPuntos) elPuntos.textContent = `${info.puntos} pts`;
-  if (elBarra) elBarra.style.width = `${info.pct}%`;
-  if (elMeta) {
-    const faltan = Math.max(0, info.metaNivel - info.enNivel);
-    elMeta.textContent = faltan > 0
-      ? `${info.enNivel} / ${info.metaNivel} pts · faltan ${faltan}`
-      : `${info.puntos} pts · ¡Nivel máximo alcanzado!`;
-  }
-}
-
-function hidratarProgresoDesdeCache() {
-  try {
-    const uid = state.currentUser?.id || 'default';
-    const raw = localStorage.getItem('siga_progreso_' + uid);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (JSON.stringify(parsed).includes('[object Object]')) {
-        localStorage.removeItem('siga_progreso_' + uid);
-        return;
-      }
-      pintarProgresoEnUI(parsed);
-    }
-  } catch {}
-}
-
-async function sincronizarProgresoRapido() {
-  if (!sessionStorage.getItem('siga_token')) return;
-  hidratarProgresoDesdeCache();
-
-  try {
-    const res = await api('GET', '/api/eventos/progreso');
-    if (res && !res.skipped && !res.error) {
-      pintarProgresoEnUI(res);
-      try {
-        const uid = state.currentUser?.id || 'default';
-        localStorage.setItem('siga_progreso_' + uid, JSON.stringify(res));
-      } catch {}
-    } else if (typeof cargarProgresoGlobal === 'function') {
-      await cargarProgresoGlobal();
-    }
-  } catch (err) {
-    console.warn('Error cargando progreso:', err);
-  }
-}
-window.sincronizarProgresoRapido = sincronizarProgresoRapido;
-
-// ── LOGIN / LOGOUT ─────────────────────────────────────────────
+// ── LOGIN PRINCIPAL ────────────────────────────────────────
 async function doLogin() {
-  const usuario = $('login-user').value.trim();
-  const contrasena = $('login-pass').value.trim();
+  const userInput = document.getElementById('login-user');
+  const passInput = document.getElementById('login-pass');
+  const err = document.getElementById('login-error');
 
-  $('login-error').textContent = '';
+  if (!userInput || !passInput) return;
 
-  if (!usuario || !contrasena) {
-    $('login-error').textContent = 'Por favor completa los campos.';
+  const user = userInput.value.trim();
+  const pass = passInput.value;
+
+  if (!user || !pass) {
+    if (err) err.textContent = 'Completa los campos.';
     return;
   }
 
   try {
-    const data = await api('POST', '/api/auth/login', { usuario, contrasena });
+    const data = await api('POST', '/api/auth/login', { usuario: user, contrasena: pass });
 
-    if (data.ok) {
-      state.currentUser = {
-        id: String(data.id || data.usuario_id),
-        usuario: data.usuario,
-        nombre: data.nombre,
-        display_name: data.display_name || data.nombre || data.usuario,
-        color_perfil: data.color_perfil || '#22d3ee',
-        rol: data.rol
-      };
+    if (data && data.ok) {
+      state.currentUser = data;
 
-      sessionStorage.setItem('siga_user', JSON.stringify(state.currentUser));
-      sessionStorage.setItem('siga_token', data.token);
+      try {
+        sessionStorage.setItem('siga_user', JSON.stringify(data));
+      } catch (e) {}
 
-      $('login-screen').style.display = 'none';
-      $('app').classList.add('visible');
+      if (err) err.textContent = '';
 
-      renderUsuarioActual();
-      actualizarVisibilidadAdminNav();
-      forzarSeccion('dashboard');
+      const loginScreen = document.getElementById('login-screen');
+      const appScreen = document.getElementById('app');
+
+      if (loginScreen) loginScreen.style.display = 'none';
+      if (appScreen) appScreen.classList.add('visible');
+
+      actualizarUsuarioSidebar();
+      aplicarEstadoSidebar();
+
+      if (typeof window.initSigyWidget === 'function') {
+        window.initSigyWidget();
+      }
+
+      if (typeof window.mostrarSeccionSIGA === 'function') {
+        window.mostrarSeccionSIGA('dashboard');
+      } else {
+        navigateTo('dashboard');
+      }
     } else {
-      $('login-error').textContent = data.error || 'Credenciales incorrectas.';
+      if (err) err.textContent = (data && data.error) || 'Usuario o contraseña incorrectos.';
     }
-  } catch (err) {
-    console.error('ERROR LOGIN FRONTEND:', err);
-    $('login-error').textContent =
-      'Error real: ' + (err.message || 'No se pudo conectar con el servidor.');
+  } catch (e) {
+    if (err) err.textContent = 'Error de conexión con el servidor.';
   }
 }
 
-function doLogout() {
-  state.currentUser = null;
-  sessionStorage.removeItem('siga_user');
-  sessionStorage.removeItem('siga_token');
-  actualizarVisibilidadAdminNav();
-
-  $('login-screen').style.display = 'flex';
-  $('app').classList.remove('visible');
-
-  $('login-user').value = '';
-  $('login-pass').value = '';
-}
-
-function renderUsuarioActual() {
-  if (!state.currentUser) return;
-
-  const nombre = state.currentUser.display_name || state.currentUser.nombre || state.currentUser.usuario;
-  const color = state.currentUser.color_perfil || '#22d3ee';
-
-  const sidebarUser = $('sidebar-user');
-  if (sidebarUser) {
-    sidebarUser.innerHTML = `
-      <span class="user-dot" style="background:${color};"></span>
-      <span>${esc(nombre)}</span>
-    `;
-  }
-  actualizarVisibilidadAdminNav();
-}
-
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter' && $('login-screen') && $('login-screen').style.display !== 'none') {
-    doLogin();
+document.addEventListener('DOMContentLoaded', () => {
+  const passInput = document.getElementById('login-pass');
+  if (passInput) {
+    passInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') doLogin();
+    });
   }
 
-  if (e.key === 'Escape') {
-    if ($('modal-crud') && $('modal-crud').classList.contains('open')) closeModal('modal-crud');
-    if ($('modal-tiempo') && $('modal-tiempo').classList.contains('open')) closeModal('modal-tiempo');
-    if ($('modal-perfil') && $('modal-perfil').classList.contains('open')) closeModal('modal-perfil');
-    ['modal-propuesta', 'modal-evidencia', 'modal-denuncia'].forEach(id => {
-      if ($(id) && $(id).classList.contains('open')) closeModal(id);
+  const tiempoPass = document.getElementById('t-pass');
+  if (tiempoPass) {
+    tiempoPass.addEventListener('keydown', e => {
+      if (e.key === 'Enter') loginTiempo();
     });
   }
 });
 
-// ── NAVEGACIÓN GLOBAL ──────────────────────────────────────────
-function forzarSeccion(page) {
-  const pagina = $('page-' + page);
-  if (!pagina) {
-    console.error('No existe la sección:', 'page-' + page);
-    toast('No existe la sección: ' + page);
+async function doLogout() {
+  try {
+    await api('POST', '/api/auth/logout');
+  } catch {}
+
+  if (typeof window.destroySigyWidget === 'function') {
+    window.destroySigyWidget();
+  }
+
+  state.currentUser = null;
+  state.tiempoUser = null;
+
+  try {
+    sessionStorage.removeItem('siga_user');
+    sessionStorage.removeItem('siga_tiempo_user');
+  } catch (e) {}
+
+  document.getElementById('app').classList.remove('visible');
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('login-pass').value = '';
+  document.getElementById('login-error').textContent = '';
+  document.body.classList.remove('siga-aniversario');
+}
+
+function esAdmin() {
+  return state.currentUser && state.currentUser.rol === 'admin';
+}
+
+function actualizarRolAdminUI() {
+  const btn = document.getElementById('nav-admin-panel');
+  if (btn) btn.style.display = esAdmin() ? 'flex' : 'none';
+}
+
+function actualizarUsuarioSidebar() {
+  const userEl = document.getElementById('sidebar-user');
+  if (!userEl) return;
+
+  if (!state.currentUser) {
+    userEl.textContent = '—';
+    actualizarRolAdminUI();
     return;
   }
 
+  const color = state.currentUser.color || '#22d3ee';
+  const nombre = state.currentUser.display_name || state.currentUser.usuario || '—';
+
+  userEl.innerHTML = `
+    <span class="user-dot" style="background:${escAttr(color)};color:${escAttr(color)};"></span>
+    <span>${esc(nombre)}</span>
+  `;
+
+  actualizarRolAdminUI();
+}
+
+// ── SIDEBAR & NAVEGACIÓN (COLAPSABLE EN ESCRITORIO + MÓVIL) ─
+const SIDEBAR_COLLAPSED_KEY = 'siga_sidebar_collapsed';
+
+function aplicarEstadoSidebar() {
+  let colapsada = false;
+  try {
+    colapsada = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {}
+
+  document.body.classList.toggle('sidebar-collapsed', colapsada);
+
+  const toggleBtn = document.getElementById('sidebar-toggle-btn');
+  if (toggleBtn) {
+    toggleBtn.title = colapsada ? 'Mostrar barra lateral' : 'Ocultar barra lateral';
+    toggleBtn.setAttribute('aria-label', toggleBtn.title);
+    toggleBtn.setAttribute('aria-expanded', colapsada ? 'false' : 'true');
+    const icon = toggleBtn.querySelector('.sidebar-toggle-icon');
+    if (icon) icon.textContent = colapsada ? '▶' : '◀';
+  }
+}
+
+function toggleSidebarCollapse() {
+  const seraColapsada = !document.body.classList.contains('sidebar-collapsed');
+  document.body.classList.toggle('sidebar-collapsed', seraColapsada);
+
+  try {
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, seraColapsada ? '1' : '0');
+  } catch {}
+
+  aplicarEstadoSidebar();
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar')?.classList.toggle('open');
+  document.getElementById('sidebar-overlay')?.classList.toggle('open');
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar')?.classList.remove('open');
+  document.getElementById('sidebar-overlay')?.classList.remove('open');
+}
+
+function forzarSeccion(page) {
   document.querySelectorAll('.page').forEach(p => {
     p.classList.remove('active');
-    p.style.setProperty('display', 'none', 'important');
-    p.style.setProperty('visibility', 'hidden', 'important');
-    p.style.setProperty('opacity', '0', 'important');
-    p.style.setProperty('position', 'relative', 'important');
+    p.style.display = 'none';
   });
 
-  pagina.classList.add('active');
-  pagina.style.setProperty('display', 'block', 'important');
-  pagina.style.setProperty('visibility', 'visible', 'important');
-  pagina.style.setProperty('opacity', '1', 'important');
-  pagina.style.setProperty('position', 'relative', 'important');
-  pagina.style.setProperty('z-index', '5', 'important');
+  const target = document.getElementById('page-' + page);
+  if (target) {
+    target.classList.add('active');
+    target.style.display = 'block';
+  }
 
-  document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
 
   const textos = {
     dashboard: 'Dashboard',
@@ -462,1862 +314,1707 @@ function forzarSeccion(page) {
     tiempo: '¿Nos vemos?',
     eventos: 'Misiones SIGA',
     cajita: 'Cajita especial',
+    analisis: 'Análisis SIGA',
     espacio: 'Mi espacio',
     calma: 'Modo avión',
-    pregunta: 'Pregunta final',
     admin: 'Panel admin',
-    'sigy-intro': 'SIGy'
+    'sigy-intro': 'SIGy',
+    pregunta: 'Pregunta final'
   };
 
-  document.querySelectorAll('.nav-item').forEach(btn => {
-    if (textos[page] && btn.textContent.includes(textos[page])) {
-      btn.classList.add('active');
-    }
-  });
-
-  state.currentPage = page;
-
-  if (typeof closeSidebar === 'function') closeSidebar();
-
-  const loaders = {
-    dashboard: typeof loadDashboard === 'function' ? loadDashboard : null,
-    recuerdos: typeof loadRecuerdos === 'function' ? loadRecuerdos : null,
-    citas: typeof loadCitas === 'function' ? loadCitas : null,
-    playlist: typeof loadPlaylist === 'function' ? loadPlaylist : null,
-    razones: typeof loadRazones === 'function' ? loadRazones : null,
-    promesas: typeof loadPromesas === 'function' ? loadPromesas : null,
-    carta: typeof loadCarta === 'function' ? loadCarta : null,
-    eventos: typeof loadEventos === 'function' ? loadEventos : null,
-    cajita: typeof loadCajita === 'function' ? loadCajita : null,
-    espacio: typeof loadEspacio === 'function' ? loadEspacio : null,
-    calma: typeof loadCalma === 'function' ? loadCalma : null,
-    admin: typeof loadAdminPanel === 'function' ? loadAdminPanel : null,
-    analisis: typeof cargarAnalisisPagina === 'function' ? cargarAnalisisPagina : null
-  };
-
-  if (loaders[page]) loaders[page]();
-
-  if (page === 'tiempo' && typeof initTiempoPage === 'function') {
-    initTiempoPage();
+  const label = textos[page];
+  if (label) {
+    document.querySelectorAll('.nav-item').forEach(n => {
+      if (n.textContent.trim().includes(label)) {
+        n.classList.add('active');
+      }
+    });
   }
 }
 
 function navigateTo(page) {
+  state.currentPage = page;
   forzarSeccion(page);
+  closeSidebar();
+
+  if (typeof window.mostrarSeccionSIGA === 'function' && window.mostrarSeccionSIGA !== navigateTo) {
+    window.mostrarSeccionSIGA(page);
+    return;
+  }
+
+  const loaders = {
+    dashboard: loadDashboard,
+    recuerdos: loadRecuerdos,
+    citas: loadCitas,
+    playlist: loadPlaylist,
+    razones: loadRazones,
+    promesas: loadPromesas,
+    carta: loadCarta,
+    cajita: loadCajita,
+    eventos: () => typeof loadEventos === 'function' && loadEventos(),
+    espacio: () => typeof loadEspacio === 'function' && loadEspacio(),
+    admin: () => typeof loadAdminPanel === 'function' && loadAdminPanel(),
+    calma: loadCalma,
+    analisis: () => typeof cargarAnalisisPagina === 'function' && cargarAnalisisPagina(),
+    tiempo: initTiempoPage
+  };
+
+  if (loaders[page]) loaders[page]();
 }
 
-window.forzarSeccion = forzarSeccion;
-window.navigateTo = forzarSeccion;
+// ── DASHBOARD & SINCRONIZACIÓN DE PROGRESO ─────────────────
+const frasesDelDia = [
+  'No hace falta correr: lo bonito también crece despacio.',
+  'A veces cuidar a alguien es simplemente estar sin presionar.',
+  'Un detalle pequeño en el momento justo vale más que mil palabras.',
+  'Incluso los días tranquilos forman parte de una buena historia.',
+  'Lo real no exige perfección; pide presencia, calma y verdad.',
+  'Hoy basta con hacer que el otro sienta paz al entrar aquí.',
+  'Cada recuerdo guardado es una prueba de que hubo cariño real.'
+];
 
-// ── SIDEBAR MÓVIL ──────────────────────────────────────────────
-function toggleSidebar() {
-  $('sidebar').classList.toggle('open');
-  $('sidebar-overlay').classList.toggle('open');
-}
-function closeSidebar() {
-  $('sidebar').classList.remove('open');
-  $('sidebar-overlay').classList.remove('open');
-}
-
-// ── DASHBOARD DINÁMICO ─────────────────────────────────────────
-function comprobarAniversario(diasTotales) {
+function obtenerFraseDelDia() {
   const hoy = new Date();
-  const diaMes = hoy.getDate();
-  const esAniversario = (diaMes === 8) || (diasTotales > 0 && diasTotales % 30 === 0);
+  const indice = (hoy.getFullYear() + hoy.getMonth() + hoy.getDate()) % frasesDelDia.length;
+  return frasesDelDia[indice];
+}
 
-  if (esAniversario) {
-    document.body.classList.add('siga-aniversario');
+function normalizarDatosProgreso(raw) {
+  if (!raw || typeof raw !== 'object') return null;
 
-    const welcomeMsg = $('welcome-msg');
-    if (welcomeMsg) {
-      const frasesAniversario = [
-        `¡Feliz cumple mes! Gracias por estos ${diasTotales} días. 💖`,
-        `¡Hoy celebramos ${diasTotales} días de historia! ✨`,
-        `¡Feliz día 8! Sigue sumando bonito. 🌸`,
-        `Una pequeña marca de tiempo para celebrar. ¡Feliz mes! 💘`,
-        `¡Feliz aniversario! Ya son ${diasTotales} días compartidos. 💌`
-      ];
-      welcomeMsg.textContent = frasesAniversario[Math.floor(Math.random() * frasesAniversario.length)];
-    }
+  const pts = Number(raw.puntos ?? raw.puntos_totales ?? raw.total_puntos ?? raw.points ?? 0);
+  const completadas = Number(raw.completadas ?? raw.total_completadas ?? 0);
+  const hoy = Number(raw.hoy ?? raw.completadas_hoy ?? 0);
 
-    if (!comprobarAniversario.yaLanzo) {
-      const emojis = ['💖', '✨', '🌸', '💌', '💘'];
-      for (let i = 0; i < 20; i++) {
-        const p = document.createElement('div');
-        p.className = 'mision-confetti';
-        p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
-        p.style.left = Math.random() * 100 + 'vw';
-        p.style.animationDelay = (Math.random() * 0.4) + 's';
-        p.style.fontSize = (18 + Math.random() * 14) + 'px';
-        document.body.appendChild(p);
-        setTimeout(() => p.remove(), 1800);
-      }
-      comprobarAniversario.yaLanzo = true;
-    }
+  let lvl = 1;
+  let nombre = 'Primeros destellos';
+  let emoji = '🏆';
+  let siguiente = 100;
+  let progresoPct = 0;
+  let faltan = 100;
+
+  if (raw.nivel && typeof raw.nivel === 'object') {
+    lvl = Number(raw.nivel.nivel || 1);
+    nombre = raw.nivel.nombre || nombre;
+    emoji = raw.nivel.emoji || emoji;
+    siguiente = raw.nivel.siguiente ?? null;
+    progresoPct = Number(raw.nivel.progreso ?? 0);
+    faltan = Number(raw.nivel.faltan ?? (siguiente ? Math.max(0, siguiente - pts) : 0));
   } else {
-    document.body.classList.remove('siga-aniversario');
-    if (state.currentUser) {
-      const welcomeMsg = $('welcome-msg');
-      if (welcomeMsg) {
-        const nombreUsuario = state.currentUser.display_name || state.currentUser.nombre || state.currentUser.usuario;
-        welcomeMsg.textContent = `¡Hola de nuevo, ${nombreUsuario}! ♡`;
-      }
+    lvl = Number(raw.nivel ?? 1);
+    nombre = raw.nombre_nivel || raw.nivel_nombre || (
+      lvl === 1 ? 'Primeros destellos' :
+      lvl === 2 ? 'Chispa constante' :
+      lvl === 3 ? 'Complicidad real' :
+      lvl === 4 ? 'Vínculo fuerte' : 'Historia legendaria'
+    );
+    siguiente = raw.siguiente_nivel ?? (lvl * 100);
+    const base = (lvl - 1) * 100;
+    progresoPct = siguiente ? Math.min(100, Math.max(0, Math.round(((pts - base) / (siguiente - base)) * 100))) : 100;
+    faltan = siguiente ? Math.max(0, siguiente - pts) : 0;
+  }
+
+  return {
+    puntos: pts,
+    completadas,
+    hoy,
+    nivel: {
+      nivel: lvl,
+      nombre,
+      emoji,
+      siguiente,
+      progreso: progresoPct,
+      faltan
     }
+  };
+}
+
+function pintarProgresoEnUI(data) {
+  const prog = normalizarDatosProgreso(data);
+  if (!prog) return;
+
+  const nivel = prog.nivel;
+  const puntosEl = document.getElementById('misiones-puntos-total');
+  const nombreEl = document.getElementById('misiones-nivel-nombre');
+  const textoEl = document.getElementById('misiones-nivel-texto');
+  const barEl = document.getElementById('misiones-progress-bar');
+  const detalleEl = document.getElementById('misiones-progreso-detalle');
+
+  if (puntosEl) puntosEl.textContent = prog.puntos;
+  if (nombreEl) nombreEl.textContent = `${nivel.emoji} Nivel ${nivel.nivel} — ${nivel.nombre}`;
+  if (textoEl) textoEl.textContent = `${prog.completadas} misiones cumplidas · ${prog.hoy} hoy`;
+  if (barEl) barEl.style.width = `${nivel.progreso}%`;
+  if (detalleEl) {
+    detalleEl.textContent = nivel.siguiente
+      ? `${prog.puntos} / ${nivel.siguiente} pts · faltan ${nivel.faltan}`
+      : `${prog.puntos} pts · nivel máximo simbólico`;
   }
 }
 
-let dashboardLoadEnCurso = null;
+async function sincronizarProgresoRapido(forzar = false) {
+  const uid = state.currentUser?.id || 'default';
+  const cacheKey = 'siga_progreso_' + uid;
+
+  try {
+    const cachedRaw = localStorage.getItem(cacheKey);
+    if (cachedRaw) {
+      pintarProgresoEnUI(JSON.parse(cachedRaw));
+    }
+  } catch (e) {}
+
+  try {
+    const res = await api('GET', '/api/eventos/progreso');
+    if (res && !res.error && !res.skipped) {
+      pintarProgresoEnUI(res);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(res));
+      } catch (e) {}
+    } else if (typeof cargarProgresoMisiones === 'function') {
+      await cargarProgresoMisiones();
+    }
+  } catch (err) {
+    if (typeof cargarProgresoMisiones === 'function') {
+      try { await cargarProgresoMisiones(); } catch {}
+    }
+  }
+}
 
 async function loadDashboard() {
-  if (!sessionStorage.getItem('siga_token')) return;
-
-  // Evita disparar 4 llamadas seguidas al mismo endpoint
-  if (dashboardLoadEnCurso) return dashboardLoadEnCurso;
-
-  // Pinta frase y última caché de puntaje al instante (0 ms)
-  cargarFraseDelDia();
-  hidratarProgresoDesdeCache();
-
-  dashboardLoadEnCurso = (async () => {
-    try {
-      const cargarResumen = async () => {
-        try {
-          const data = await api('GET', '/api/dashboard/resumen');
-          if ($('stat-dias'))      $('stat-dias').textContent      = data.dias      ?? '—';
-          if ($('stat-recuerdos')) $('stat-recuerdos').textContent = data.recuerdos ?? '—';
-          if ($('stat-citas'))     $('stat-citas').textContent     = data.citas     ?? '—';
-          if ($('stat-razones'))   $('stat-razones').textContent   = data.razones   ?? '—';
-          comprobarAniversario(data.dias || 0);
-        } catch {
-          if (state.currentUser) {
-            const welcomeMsg = $('welcome-msg');
-            if (welcomeMsg) {
-              const nombreUsuario = state.currentUser.display_name || state.currentUser.nombre || state.currentUser.usuario;
-              welcomeMsg.textContent = `¡Hola de nuevo, ${nombreUsuario}! ♡`;
-            }
-          }
-        }
-      };
-
-      // Todo en paralelo: resumen, progreso (nivel/puntos) y match de tiempo a la vez
-      await Promise.allSettled([
-        cargarResumen(),
-        sincronizarProgresoRapido(),
-        cargarAvisoMatchDashboard()
-      ]);
-    } finally {
-      dashboardLoadEnCurso = null;
-    }
-  })();
-
-  return dashboardLoadEnCurso;
-}
-
-function cargarFraseDelDia() {
-  const el = $('frase-dia-text');
-  if (!el) return;
-
-  const frases = [
-    'Hoy también cuenta como elegirnos con calma.',
-    'No todo tiene que resolverse hoy; a veces basta con seguir aquí.',
-    'Lo bonito también se cuida despacio.',
-    'Un vínculo sano no presiona, acompaña.',
-    'Que hoy haya cariño, incluso en lo pequeño.',
-    'A veces amar también es dar espacio sin soltar la mano.',
-    'No hace falta hacerlo perfecto, solo hacerlo con cariño.',
-    'Hoy puede ser un buen día para cuidar lo nuestro.',
-    'Lo que se construye con calma también puede ser fuerte.',
-    'Estar presente también es una forma de amor.'
-  ];
-
-  const hoy = new Date();
-  const inicio = new Date(hoy.getFullYear(), 0, 0);
-  const diaDelAno = Math.floor((hoy - inicio) / (1000 * 60 * 60 * 24));
-  el.textContent = frases[diaDelAno % frases.length];
-}
-
-async function cargarAvisoMatchDashboard() {
-  const box = $('dashboard-match-alert');
-  if (!box) return;
-  if (!state.currentUser || !state.currentUser.id) return;
-
-  if (cargarAvisoMatchDashboard._loading) return;
-  cargarAvisoMatchDashboard._loading = true;
-
   try {
-    const data = await api('GET', '/api/tiempo/coincidencias?usuario_id=' + encodeURIComponent(state.currentUser.id));
+    const fraseEl = document.getElementById('frase-dia-text');
+    if (fraseEl) fraseEl.textContent = obtenerFraseDelDia();
 
-    let html = '';
-    let matches = [];
+    const data = await api('GET', '/api/dashboard');
+    if (data.error) return;
 
-    if (!data || !data.coincidencias || !data.coincidencias.length) {
-      html = `
-        <div class="dashboard-match-card sin-match">
-          <div class="dashboard-match-icon">🌙</div>
-          <div>
-            <div class="dashboard-match-title">Aún no hay match de tiempo</div>
-            <div class="dashboard-match-text">Cuando sus horarios coincidan, aparecerá aquí.</div>
-          </div>
-        </div>
-      `;
+    document.getElementById('stat-recuerdos').textContent = data.totalRecuerdos ?? 0;
+    document.getElementById('stat-citas').textContent = data.citasPendientes ?? 0;
+    document.getElementById('stat-razones').textContent = data.totalRazones ?? 0;
+
+    let inicio = null;
+    const fechaUser = state.currentUser?.fecha_relacion ? normalizarFecha(state.currentUser.fecha_relacion) : null;
+    const fechaDash = data.fecha_relacion ? normalizarFecha(data.fecha_relacion) : null;
+
+    if (fechaUser) {
+      inicio = new Date(fechaUser + 'T00:00:00');
+    } else if (fechaDash) {
+      inicio = new Date(fechaDash + 'T00:00:00');
     } else {
-      matches = data.coincidencias.filter(c => c.hay_coincidencia);
-
-      if (!matches.length) {
-        html = `
-          <div class="dashboard-match-card sin-match">
-            <div class="dashboard-match-icon">🌙</div>
-            <div>
-              <div class="dashboard-match-title">Sin match por ahora</div>
-              <div class="dashboard-match-text">Todavía no se cruzaron sus horarios, pero pueden intentar otra fecha.</div>
-            </div>
-          </div>
-        `;
-      } else {
-        const m = matches[0];
-        html = `
-          <div class="dashboard-match-card hay-match">
-            <div class="dashboard-match-icon">✨</div>
-            <div>
-              <div class="dashboard-match-title">¡MATCH DE TIEMPO!</div>
-              <div class="dashboard-match-text">
-                Hay un ratito para verse:
-                <strong>${formatHora(m.inicio_coincidencia)} — ${formatHora(m.fin_coincidencia)}</strong>
-                ${m.fecha ? `<br><span>${formatFechaLarga(m.fecha)}</span>` : ''}
-              </div>
-            </div>
-            <button class="btn-ver-match" onclick="navigateTo('tiempo')">Ver detalles</button>
-          </div>
-        `;
-      }
+      inicio = new Date('2025-11-28T00:00:00');
     }
 
-    if (box.innerHTML.trim() !== html.trim()) {
-      box.innerHTML = html;
+    const hoy = new Date();
+    const dias = Math.max(0, Math.floor((hoy - inicio) / 86400000));
+    document.getElementById('stat-dias').textContent = dias;
+
+    const hora = hoy.getHours();
+    const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+    const nombre = state.currentUser?.display_name ? `, ${state.currentUser.display_name}` : '';
+
+    const esAniversarioMes = (hoy.getDate() === inicio.getDate()) && (hoy >= inicio) && (dias > 0);
+    const welcomeEl = document.getElementById('welcome-msg');
+
+    if (esAniversarioMes) {
+      document.body.classList.add('siga-aniversario');
+      const mesesCumplidos = Math.max(1, Math.round(dias / 30.4375));
+      welcomeEl.innerHTML = `<span style="color:var(--accent-pink); font-weight:700;">🎉 ¡Feliz Mes #${mesesCumplidos}${nombre}! 💕</span>`;
+    } else {
+      document.body.classList.remove('siga-aniversario');
+      welcomeEl.textContent = `${saludo}${nombre} ♡`;
     }
 
-    if (matches.length) mostrarAvisoMatch(matches);
+    if (data.progreso) {
+      pintarProgresoEnUI(data.progreso);
+    }
+
+    await sincronizarProgresoRapido();
+
+    if (typeof loadDashboardMatchAlert === 'function') {
+      await loadDashboardMatchAlert();
+    }
   } catch (err) {
-    console.warn('No se pudo cargar aviso de match en dashboard:', err);
-  } finally {
-    cargarAvisoMatchDashboard._loading = false;
+    console.error('Error dashboard:', err);
   }
 }
 
-// ── RECUERDOS ─────────────────────────────────────────────────
+// ── RECUERDOS ──────────────────────────────────────────────
+window.recuerdosCache = [];
+
+function editarRecuerdoSeguro(id) {
+  const r = window.recuerdosCache.find(item => String(item.id) === String(id));
+  if (!r) return;
+  openModal('recuerdos', r.id, r.titulo || '', r.fecha || '', r.descripcion || '', r.imagen || '', r.enlace || '');
+}
+
 async function loadRecuerdos() {
-  const container = $('list-recuerdos');
+  const container = document.getElementById('list-recuerdos');
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
-  try {
-    const items = await api('GET', '/api/recuerdos');
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('🌸', 'Aún no hay recuerdos guardados.');
-      return;
-    }
-    window.recuerdosCache = items;
-    container.innerHTML = items.map(r => `
+  const data = await api('GET', '/api/recuerdos');
+
+  if (!Array.isArray(data) || !data.length) {
+    window.recuerdosCache = [];
+    container.innerHTML = emptyState('🌸', 'Aún no hay recuerdos guardados.<br>Agrega el primero arriba.');
+    return;
+  }
+
+  window.recuerdosCache = data;
+
+  container.innerHTML = data.map(r => {
+    const safeId = escAttr(r.id);
+    const urlImg = r.imagen && /^https?:\/\//i.test(r.imagen) ? r.imagen : '';
+    const urlLink = r.enlace && /^https?:\/\//i.test(r.enlace) ? r.enlace : '';
+
+    return `
       <div class="item-card recuerdo-card">
-        ${r.imagen_url ? `
+        ${urlImg ? `
           <div class="recuerdo-img-wrap">
-            <img src="${esc(r.imagen_url)}" alt="${esc(r.titulo)}" class="recuerdo-img">
+            <img class="recuerdo-img" src="${escAttr(urlImg)}" alt="${escAttr(r.titulo)}" loading="lazy" onerror="this.parentElement.style.display='none'"/>
           </div>
         ` : ''}
 
         <div class="item-header">
           <div class="item-title">${esc(r.titulo)}</div>
-          <div class="item-meta">${formatDate(r.fecha)}</div>
+          ${r.fecha ? `<span style="font-size:0.78rem;color:var(--text-muted);">${formatFecha(r.fecha)}</span>` : ''}
         </div>
-        ${r.origen === 'mision' ? '<span class="badge badge-mision-evidencia">📸 Evidencia de misión</span>' : ''}
 
-        <p class="item-desc">${esc(r.descripcion)}</p>
+        ${r.de_mision ? `<span class="badge badge-mision-evidencia">📸 Misión cumplida${r.mision_titulo ? ' · ' + esc(r.mision_titulo) : ''}</span>` : ''}
+        ${r.descripcion ? `<div class="item-desc">${esc(r.descripcion)}</div>` : ''}
 
-        ${r.enlace_url ? `
-          <a class="btn-link-recuerdo" href="${esc(r.enlace_url)}" target="_blank" rel="noopener">
-            Abrir algo especial ♡
+        ${urlLink ? `
+          <a class="btn-link-recuerdo" href="${escAttr(urlLink)}" target="_blank" rel="noopener noreferrer">
+            Abrir recuerdo / enlace ↗
           </a>
         ` : ''}
 
         <div class="item-actions">
-          <button class="btn btn-sm btn-edit" onclick="editarRecuerdoSeguro('${esc(r.id)}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('recuerdos', '${esc(r.id)}')">Quitar</button>
+          <button class="btn btn-sm btn-edit" onclick="editarRecuerdoSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="deleteItem('recuerdos', '${safeId}')">Eliminar</button>
         </div>
       </div>
-    `).join('');
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:20px;">Error al cargar recuerdos.</div>';
-  }
+    `;
+  }).join('');
 }
 
-function editarRecuerdoSeguro(id) {
-  const item = (window.recuerdosCache || []).find(x => String(x.id) === String(id));
-  if (!item) {
-    toast('No se encontró el recuerdo para editar.');
-    return;
-  }
-  openModal(
-    'recuerdos',
-    item.id,
-    item.titulo || '',
-    item.descripcion || '',
-    normalizarFecha(item.fecha),
-    (item.imagen_url && !String(item.imagen_url).startsWith('data:')) ? item.imagen_url : '',
-    item.enlace_url || ''
-  );
-}
-window.editarRecuerdoSeguro = editarRecuerdoSeguro;
-
-// ── CITAS ─────────────────────────────────────────────────────
-async function loadCitas() {
-  const container = $('list-citas');
-  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
-  try {
-    const items = await api('GET', '/api/citas');
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('📅', 'Aún no hay citas planeadas.');
-    } else {
-      window.citasCache = items;
-      container.innerHTML = items.map(c => `
-        <div class="item-card">
-          <div class="item-header">
-            <div>
-              <div class="item-title">${esc(c.titulo)}</div>
-              <div class="item-meta">📍 ${esc(c.lugar || 'Sin lugar')} · ${c.fecha ? formatDate(c.fecha) : 'Sin fecha'}${c.hora ? ' · 🕐 ' + esc(String(c.hora).slice(0, 5)) : ''}${c.propuesta_id ? ' · 💌 desde el buzón' : ''}</div>
-            </div>
-            <span class="badge ${(c.estado === 'cumplida') ? 'badge-cumplida' : (c.estado === 'cancelada') ? 'badge-cancelada' : 'badge-pendiente'}">${(c.estado || 'pendiente').toUpperCase()}</span>
-          </div>
-          <p class="item-desc">${esc(c.descripcion || '')}</p>
-          <div class="item-actions">
-            <button class="btn btn-sm btn-edit" onclick="editarCitaSeguro('${esc(c.id)}')">Editar</button>
-            <button class="btn btn-sm btn-delete" onclick="deleteItem('citas', '${esc(c.id)}')">Quitar</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    if (typeof cargarBuzonCitas === 'function') {
-      await cargarBuzonCitas();
-    }
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:20px;">Error al cargar citas.</div>';
-  }
-}
+// ── CITAS / PLANES ─────────────────────────────────────────
+window.citasCache = [];
 
 function editarCitaSeguro(id) {
-  const c = (window.citasCache || []).find(x => String(x.id) === String(id));
-  if (!c) { toast('No se encontró el plan para editar.'); return; }
-  openModal('citas', c.id, c.titulo || '', c.lugar || '', c.descripcion || '', normalizarFecha(c.fecha), c.estado || 'pendiente', c.hora ? String(c.hora).slice(0, 5) : '');
+  const c = window.citasCache.find(item => String(item.id) === String(id));
+  if (!c) return;
+  openModal('citas', c.id, c.titulo || '', c.fecha || '', c.descripcion || '', c.estado || 'pendiente');
 }
-window.editarCitaSeguro = editarCitaSeguro;
 
-// ── PLAYLIST ──────────────────────────────────────────────────
-async function loadPlaylist() {
-  const container = $('list-playlist');
+async function loadCitas() {
+  const container = document.getElementById('list-citas');
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+  const data = await api('GET', '/api/citas');
+  const estadoLabel = { pendiente: 'Pendiente', cumplida: 'Cumplida ♡', cancelada: 'Cancelada' };
 
-  try {
-    const items = await api('GET', '/api/playlist');
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('🎵', 'La playlist está vacía.');
-      return;
-    }
-
-    container.innerHTML = items.map(s => {
-      let reproductorHTML = '';
-      const accionesHTML = `
-        <button class="btn btn-sm btn-edit" onclick="openModal('playlist', '${esc(s.id)}', '${esc(s.titulo)}', '${esc(s.artista||'')}', '${esc(s.enlace||'')}', '${esc(s.frase||'')}')">✎</button>
-        <button class="btn btn-sm btn-delete" onclick="deleteItem('playlist', '${esc(s.id)}')">✕</button>
-      `;
-
-      if (s.enlace) {
-        if (s.enlace.includes('spotify.com/track/')) {
-          const trackId = s.enlace.split('track/')[1].split('?')[0];
-          reproductorHTML = `
-            <div style="margin-top: 12px; width: 100%;">
-              <iframe style="border-radius:8px" src="https://open.spotify.com/embed/track/${trackId}?utm_source=generator&theme=0" width="100%" height="80" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
-            </div>
-          `;
-        } else if (s.enlace.includes('youtube.com') || s.enlace.includes('youtu.be')) {
-          const match = s.enlace.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))((\w|-){11})/);
-          if (match && match[1]) {
-            reproductorHTML = `
-              <div style="margin-top: 12px; width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,0.05);">
-                <iframe width="100%" height="180" src="https://www.youtube.com/embed/${match[1]}?rel=0" frameborder="0" allowfullscreen></iframe>
-              </div>
-            `;
-          }
-        } else {
-          reproductorHTML = `<a class="btn-play" href="${esc(s.enlace)}" target="_blank" rel="noopener" style="margin-top: 8px; display: inline-block;">▶ Abrir enlace</a>`;
-        }
-      }
-
-      return `
-        <div class="song-item" style="display:flex; flex-direction:column; gap:8px;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-            <div style="display:flex; gap:12px;">
-              <div class="song-icon">♪</div>
-              <div class="song-info">
-                <div class="song-title">${esc(s.titulo)}</div>
-                <div class="song-artist">${esc(s.artista || '')}</div>
-                ${s.frase ? `<div class="song-frase" style="margin-top:4px; font-style:italic;">"${esc(s.frase)}"</div>` : ''}
-              </div>
-            </div>
-            <div style="display:flex; gap:6px; align-items:center;">
-              ${accionesHTML}
-            </div>
-          </div>
-          ${reproductorHTML}
-        </div>
-      `;
-    }).join('');
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:20px;">Error al cargar playlist.</div>';
-  }
-}
-
-// ── RAZONES ───────────────────────────────────────────────────
-async function loadRazones() {
-  const container = $('list-razones');
-  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
-  try {
-    const items = await api('GET', '/api/razones');
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('💜', 'Aún no hay razones.');
-      return;
-    }
-    container.innerHTML = items.map((r, i) => `
-      <div class="razon-item">
-        <div class="razon-num">${String(i + 1).padStart(2, '0')}</div>
-        <div class="razon-texto">${esc(r.texto)}</div>
-        <div style="display:flex;gap:6px;flex-shrink:0;align-self:flex-start;">
-          <button class="btn btn-sm btn-edit" onclick="openModal('razones', '${esc(r.id)}', '${esc(r.texto)}')">✎</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('razones', '${esc(r.id)}')">✕</button>
-        </div>
-      </div>
-    `).join('');
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:20px;">Error al cargar razones.</div>';
-  }
-}
-
-// ── PROMESAS ──────────────────────────────────────────────────
-async function loadPromesas() {
-  const container = $('list-promesas');
-  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
-  try {
-    const items = await api('GET', '/api/promesas');
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('🤍', 'Agrega tu primera promesa.');
-      return;
-    }
-    container.innerHTML = items.map((p, i) => `
-      <div class="razon-item">
-        <div class="razon-num" style="color:var(--accent-blue);">${String(i + 1).padStart(2, '0')}</div>
-        <div class="razon-texto">${esc(p.texto)}</div>
-        <div style="display:flex;gap:6px;flex-shrink:0;align-self:flex-start;">
-          <button class="btn btn-sm btn-edit" onclick="openModal('promesas', '${esc(p.id)}', '${esc(p.texto)}')">✎</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('promesas', '${esc(p.id)}')">✕</button>
-        </div>
-      </div>
-    `).join('');
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:20px;">Error al cargar promesas.</div>';
-  }
-}
-
-// ── CARTA ─────────────────────────────────────────────────────
-async function loadCarta() {
-  const contenedor = $('carta-lista');
-  if (!contenedor) return;
-
-  $('carta-editor').style.display = 'none';
-  $('carta-vista').style.display = 'none';
-  contenedor.style.display = 'block';
-
-  contenedor.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;">Cargando cartas...</p>';
-
-  try {
-    const data = await api('GET', '/api/cartas');
-    if (!Array.isArray(data) || !data.length) {
-      contenedor.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;padding:20px 0;">Aún no hay cartas. Escribe la primera.</p>';
-      return;
-    }
-
-    contenedor.innerHTML = data.map(c => `
-      <div onclick="abrirCarta('${esc(c.id)}')" style="
-        background: var(--bg-card2);
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        padding: 18px 22px;
-        margin-bottom: 12px;
-        cursor: pointer;
-        transition: var(--transition);
-        display: flex;
-        align-items: center;
-        gap: 16px;
-      " onmouseover="this.style.borderColor='var(--border-glow)';this.style.transform='translateY(-1px)'"
-         onmouseout="this.style.borderColor='var(--border)';this.style.transform='translateY(0)'">
-        <span style="font-size:1.4rem;">✉️</span>
-        <div style="flex:1;">
-          <div style="font-family:'Cormorant Garamond',serif;font-size:1.05rem;color:var(--text-primary);">${esc(c.titulo || 'Sin título')}</div>
-          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:3px;">${c.fecha ? formatDate(c.fecha) : ''}</div>
-        </div>
-        <span style="color:var(--text-muted);font-size:0.85rem;">→</span>
-      </div>
-    `).join('');
-  } catch {
-    contenedor.innerHTML = '<p style="color:var(--danger);font-size:0.85rem;">Error cargando cartas.</p>';
-  }
-}
-
-async function abrirCarta(id) {
-  try {
-    const carta = await api('GET', '/api/cartas/' + encodeURIComponent(id));
-    if (!carta) return;
-
-    $('carta-vista').dataset.id = String(carta.id);
-    $('carta-vista').dataset.fecha = carta.fecha ? carta.fecha.split('T')[0] : '';
-
-    $('carta-vista-titulo').textContent = carta.titulo || '';
-    $('carta-vista-fecha').textContent = carta.fecha ? formatDate(carta.fecha) : '';
-    $('carta-vista-contenido').textContent = carta.contenido || '';
-
-    const rol = state?.currentUser?.rol || '';
-    const btnEditar = $('carta-btn-editar-vista');
-    if (btnEditar) {
-      btnEditar.style.display = (rol === 'yo' || rol === 'admin') ? 'inline-flex' : 'none';
-    }
-
-    $('carta-lista').style.display = 'none';
-    $('carta-editor').style.display = 'none';
-    $('carta-vista').style.display = 'block';
-  } catch {
-    toast('Error al abrir la carta.');
-  }
-}
-
-function pasarAEditorCarta() {
-  const id = $('carta-vista').dataset.id;
-  if (!id) return;
-
-  $('carta-editor-id').value      = id;
-  $('carta-titulo-input').value   = $('carta-vista-titulo').textContent;
-  $('carta-contenido-input').value = $('carta-vista-contenido').textContent;
-  $('carta-fecha-input').value    = $('carta-vista').dataset.fecha || '';
-
-  $('carta-vista').style.display  = 'none';
-  $('carta-editor').style.display = 'block';
-}
-
-async function guardarCarta() {
-  const id = $('carta-editor-id').value;
-  const body = {
-    titulo:    $('carta-titulo-input').value,
-    contenido: $('carta-contenido-input').value,
-    fecha:     $('carta-fecha-input').value || null
-  };
-
-  const errCarta =
-    errorLongitud(body.titulo, 'El título', 0, 255) ||
-    (!String(body.contenido || '').trim() ? 'La carta no puede estar vacía.' : '') ||
-    errorLongitud(body.contenido, 'El contenido de la carta', 10, 20000);
-  if (errCarta) { toast(errCarta); return; }
-
-  try {
-    const url    = id ? '/api/cartas/' + encodeURIComponent(id) : '/api/cartas';
-    const method = id ? 'PUT' : 'POST';
-    const data = await api(method, url, body);
-    if (data && data.error) { toast(data.error); return; }
-    toast('✓ Carta guardada');
-    cerrarEditorCarta();
-    loadCarta();
-  } catch {
-    toast('Error al guardar.');
-  }
-}
-
-async function eliminarCarta() {
-  const id = $('carta-editor-id').value;
-  if (!id) return;
-  if (!confirm('¿Quitar esta carta? Quedará resguardada en el historial del sistema.')) return;
-  try {
-    await api('DELETE', '/api/cartas/' + encodeURIComponent(id));
-    toast('Carta eliminada.');
-    cerrarEditorCarta();
-    loadCarta();
-  } catch {
-    toast('Error al eliminar.');
-  }
-}
-
-function nuevaCarta() {
-  $('carta-titulo-input').value    = '';
-  $('carta-fecha-input').value     = '';
-  $('carta-contenido-input').value = '';
-  $('carta-editor-id').value       = '';
-  $('carta-lista').style.display   = 'none';
-  $('carta-vista').style.display   = 'none';
-  $('carta-editor').style.display  = 'block';
-}
-
-function cerrarEditorCarta() {
-  $('carta-editor').style.display = 'none';
-  $('carta-vista').style.display  = 'none';
-  $('carta-lista').style.display  = 'block';
-}
-
-function cerrarVistaCarta() {
-  cerrarEditorCarta();
-}
-
-// ── MODAL CRUD ────────────────────────────────────────────────
-function openModal(type, id, ...args) {
-  state.modal.type = type;
-  state.modal.id = id ? String(id) : null;
-
-  const formEl = $('modal-crud-form');
-  const titleEl = $('modal-crud-title');
-  const isEdit = !!id;
-
-  const forms = {
-    recuerdos: () => {
-      titleEl.textContent = isEdit ? 'Editar recuerdo' : 'Nuevo recuerdo';
-      formEl.innerHTML = `
-        <label>Título</label>
-        <input type="text" id="f-titulo" maxlength="200" value="${isEdit ? esc(args[0]) : ''}" placeholder="¿Qué fue lo que pasó?"/>
-        <label>Fecha</label>
-        <input type="date" id="f-fecha" max="${hoyLocalISO()}" value="${isEdit ? args[2] : ''}"/>
-        <label>Descripción</label>
-        <textarea id="f-descripcion" maxlength="3000" placeholder="Cuéntame más...">${isEdit ? esc(args[1]) : ''}</textarea>
-        <label>URL de imagen opcional</label>
-        <input type="url" id="f-imagen-url" value="${isEdit ? esc(args[3] || '') : ''}" placeholder="https://..."/>
-        <label>URL especial opcional</label>
-        <input type="url" id="f-enlace-url" value="${isEdit ? esc(args[4] || '') : ''}" placeholder="Carta, juego, bitácora, Drive, etc."/>
-      `;
-    },
-    citas: () => {
-      titleEl.textContent = isEdit ? 'Editar plan' : 'Nuevo plan';
-      formEl.innerHTML = `
-        <label>Título</label>
-        <input type="text" id="f-titulo" maxlength="200" value="${isEdit ? esc(args[0]) : ''}" placeholder="¿Qué vamos a hacer?"/>
-        <label>Lugar</label>
-        <input type="text" id="f-lugar" maxlength="200" value="${isEdit ? esc(args[1]) : ''}" placeholder="¿Dónde?"/>
-        <label>Fecha</label>
-        <input type="date" id="f-fecha" ${(!isEdit || args[4] === 'pendiente') ? `min="${hoyLocalISO()}"` : ''} value="${isEdit ? args[3] : ''}"/>
-        <label>Hora (opcional)</label>
-        <input type="time" id="f-hora" value="${isEdit ? esc(args[5] || '') : ''}"/>
-        <label>Estado</label>
-        <select id="f-estado">
-          <option value="pendiente" ${(!isEdit || args[4] === 'pendiente') ? 'selected' : ''}>Pendiente</option>
-          <option value="cumplida" ${(isEdit && args[4] === 'cumplida') ? 'selected' : ''}>Cumplida</option>
-          <option value="cancelada" ${(isEdit && args[4] === 'cancelada') ? 'selected' : ''}>Cancelada</option>
-        </select>
-        <label>Descripción</label>
-        <textarea id="f-descripcion" maxlength="3000" placeholder="Detalles...">${isEdit ? esc(args[2]) : ''}</textarea>
-      `;
-    },
-    playlist: () => {
-      titleEl.textContent = isEdit ? 'Editar canción' : 'Nueva canción';
-      formEl.innerHTML = `
-        <label>Título</label>
-        <input type="text" id="f-titulo" maxlength="200" value="${isEdit ? esc(args[0]) : ''}" placeholder="Nombre de la canción"/>
-        <label>Artista</label>
-        <input type="text" id="f-artista" maxlength="200" value="${isEdit ? esc(args[1]) : ''}" placeholder="Artista"/>
-        <label>Enlace</label>
-        <input type="url" id="f-enlace" value="${isEdit ? esc(args[2]) : ''}" placeholder="https://..."/>
-        <label>Frase favorita</label>
-        <textarea id="f-frase" maxlength="1000" placeholder="La parte que más me gusta...">${isEdit ? esc(args[3]) : ''}</textarea>
-      `;
-    },
-    razones: () => {
-      titleEl.textContent = isEdit ? 'Editar razón' : 'Nueva razón';
-      formEl.innerHTML = `
-        <label>Razón</label>
-        <textarea id="f-texto" maxlength="1000" placeholder="Porque...">${isEdit ? esc(args[0]) : ''}</textarea>
-      `;
-    },
-    promesas: () => {
-      titleEl.textContent = isEdit ? 'Editar promesa' : 'Nueva promesa';
-      formEl.innerHTML = `
-        <label>Promesa</label>
-        <textarea id="f-texto" maxlength="1000" placeholder="Prometo...">${isEdit ? esc(args[0]) : ''}</textarea>
-      `;
-    },
-    cajita: () => {
-      titleEl.textContent = isEdit ? 'Editar detalle especial' : 'Nuevo detalle especial';
-      formEl.innerHTML = `
-        <label>Título</label>
-        <input type="text" id="f-titulo" maxlength="200" value="${isEdit ? esc(args[0]) : ''}" placeholder="Ej: Carta de aniversario"/>
-        <label>Tipo</label>
-        <select id="f-tipo">
-          <option value="carta" ${isEdit && args[1] === 'carta' ? 'selected' : ''}>Carta</option>
-          <option value="juego" ${isEdit && args[1] === 'juego' ? 'selected' : ''}>Juego</option>
-          <option value="mensaje" ${isEdit && args[1] === 'mensaje' ? 'selected' : ''}>Mensaje</option>
-          <option value="bitacora" ${isEdit && args[1] === 'bitacora' ? 'selected' : ''}>Bitácora</option>
-          <option value="otro" ${!isEdit || args[1] === 'otro' ? 'selected' : ''}>Otro</option>
-        </select>
-        <label>Descripción</label>
-        <textarea id="f-descripcion" maxlength="2000" placeholder="¿Qué es este detalle?">${isEdit ? esc(args[2]) : ''}</textarea>
-        <label>Enlace</label>
-        <input type="url" id="f-enlace" value="${isEdit ? esc(args[3]) : ''}" placeholder="https://..."/>
-        <label>Fecha</label>
-        <input type="date" id="f-fecha" value="${isEdit ? args[4] : ''}"/>
-      `;
-    }
-  };
-
-  if (forms[type]) {
-    forms[type]();
-  } else {
-    titleEl.textContent = 'Nuevo';
-    formEl.innerHTML = '<p style="color:var(--danger);">Formulario no encontrado.</p>';
-  }
-
-  $('modal-crud').classList.add('open');
-
-  setTimeout(() => {
-    const first = formEl.querySelector('input, textarea, select');
-    if (first) first.focus();
-  }, 100);
-}
-
-function closeModal(id) {
-  const modal = $(id);
-  if (!modal) return;
-  modal.classList.remove('open');
-  if (id === 'modal-crud') {
-    state.modal.type = null;
-    state.modal.id = null;
-  }
-}
-
-async function saveModal() {
-  const { type, id } = state.modal;
-  let body = {};
-
-  const val = (sid) => {
-    const el = $(sid);
-    return el ? el.value.trim() : '';
-  };
-
-  if (type === 'recuerdos') {
-    body = {
-      titulo: val('f-titulo'),
-      descripcion: val('f-descripcion'),
-      fecha: val('f-fecha'),
-      imagen_url: val('f-imagen-url'),
-      enlace_url: val('f-enlace-url')
-    };
-    const errRecuerdo =
-      (!body.titulo ? 'El título es obligatorio.' : '') ||
-      errorLongitud(body.titulo, 'El título', 2, 200) ||
-      errorLongitud(body.descripcion, 'La descripción', 0, 3000) ||
-      (fechaEsFutura(body.fecha) ? 'La fecha de un recuerdo no puede estar en el futuro.' : '') ||
-      (body.imagen_url && !esUrlValida(body.imagen_url) ? 'La URL de imagen debe empezar con http:// o https://' : '') ||
-      (body.enlace_url && !esUrlValida(body.enlace_url) ? 'La URL especial debe empezar con http:// o https://' : '');
-    if (errRecuerdo) { toast(errRecuerdo); return; }
-  } else if (type === 'citas') {
-    body = {
-      titulo: val('f-titulo'),
-      lugar: val('f-lugar'),
-      descripcion: val('f-descripcion'),
-      fecha: val('f-fecha'),
-      hora: val('f-hora'),
-      estado: val('f-estado') || 'pendiente'
-    };
-    const errCita =
-      (!body.titulo ? 'El título es obligatorio.' : '') ||
-      errorLongitud(body.titulo, 'El título', 2, 200) ||
-      errorLongitud(body.lugar, 'El lugar', 0, 200) ||
-      errorLongitud(body.descripcion, 'La descripción', 0, 3000) ||
-      (body.estado === 'pendiente' && fechaEsPasada(body.fecha) ? 'No puedes agendar un plan en una fecha pasada.' : '') ||
-      (body.estado === 'pendiente' && body.hora && momentoEsPasado(body.fecha, body.hora) ? 'Ese horario de hoy ya pasó. Elige una hora posterior.' : '') ||
-      (body.estado === 'cumplida' && fechaEsFutura(body.fecha) ? 'No puedes marcar como cumplido un plan con fecha futura.' : '');
-    if (errCita) { toast(errCita); return; }
-  } else if (type === 'playlist') {
-    body = {
-      titulo: val('f-titulo'),
-      artista: val('f-artista'),
-      enlace: val('f-enlace'),
-      frase: val('f-frase')
-    };
-    const errPlaylist =
-      (!body.titulo ? 'El título es obligatorio.' : '') ||
-      errorLongitud(body.titulo, 'El título', 1, 200) ||
-      errorLongitud(body.artista, 'El artista', 0, 200) ||
-      (body.enlace && !esUrlValida(body.enlace) ? 'El enlace debe empezar con http:// o https://' : '') ||
-      errorLongitud(body.frase, 'La frase', 0, 1000);
-    if (errPlaylist) { toast(errPlaylist); return; }
-  } else if (type === 'razones' || type === 'promesas') {
-    body = { texto: val('f-texto') };
-    if (!body.texto) { toast('El campo no puede estar vacío.'); return; }
-    const errTexto = errorLongitud(body.texto, type === 'razones' ? 'La razón' : 'La promesa', 3, 1000);
-    if (errTexto) { toast(errTexto); return; }
-  } else if (type === 'cajita') {
-    body = {
-      titulo: val('f-titulo'),
-      tipo: val('f-tipo'),
-      descripcion: val('f-descripcion'),
-      enlace: val('f-enlace'),
-      fecha: val('f-fecha')
-    };
-    if (!body.titulo) { toast('El título es obligatorio.'); return; }
-    if (!body.enlace) { toast('El enlace es obligatorio.'); return; }
-    const errCajita =
-      errorLongitud(body.titulo, 'El título', 2, 200) ||
-      errorLongitud(body.descripcion, 'La descripción', 0, 2000) ||
-      (!esUrlValida(body.enlace) ? 'El enlace debe empezar con http:// o https://' : '');
-    if (errCajita) { toast(errCajita); return; }
-  } else {
-    toast('Tipo de formulario no válido.');
+  if (!Array.isArray(data) || !data.length) {
+    window.citasCache = [];
+    container.innerHTML = emptyState('📅', 'No hay planes aún.<br>¿Cuándo nos vemos?');
+    cargarBuzonCitas();
     return;
   }
 
-  const method = id ? 'PUT' : 'POST';
-  const url = '/api/' + type + (id ? '/' + encodeURIComponent(id) : '');
+  window.citasCache = data;
 
-  try {
-    const data = await api(method, url, body);
-    if (data && data.error) {
-      toast(data.error);
-      return;
-    }
-
-    closeModal('modal-crud');
-    toast(id ? '✓ Actualizado con éxito' : '✓ Guardado con éxito');
-
-    const reloaders = {
-      recuerdos: loadRecuerdos,
-      citas: loadCitas,
-      playlist: loadPlaylist,
-      razones: loadRazones,
-      promesas: loadPromesas,
-      cajita: loadCajita
-    };
-
-    if (reloaders[type]) reloaders[type]();
-    if (type === 'recuerdos' || type === 'citas' || type === 'razones') loadDashboard();
-  } catch {
-    toast('Error al guardar. Verifica la conexión.');
-  }
-}
-
-async function deleteItem(type, id) {
-  if (!confirm('¿Quitar este elemento? Dejará de mostrarse, pero quedará resguardado en el historial del sistema.')) return;
-  try {
-    const data = await api('DELETE', '/api/' + type + '/' + encodeURIComponent(id));
-    if (data && data.error) {
-      toast(data.error);
-      return;
-    }
-    toast('Elemento quitado.');
-    const reloaders = {
-      recuerdos: loadRecuerdos,
-      citas: loadCitas,
-      playlist: loadPlaylist,
-      razones: loadRazones,
-      promesas: loadPromesas,
-      cajita: loadCajita
-    };
-    if (reloaders[type]) reloaders[type]();
-    loadDashboard();
-  } catch {
-    toast('Error al eliminar.');
-  }
-}
-
-// ── CAJITA ESPECIAL ───────────────────────────────────────────
-async function loadCajita() {
-  const container = $('list-cajita');
-  if (!container) return;
-  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando cajita...</div>';
-
-  try {
-    const items = await api('GET', '/api/cajita');
-    window.cajitaCache = items;
-
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = emptyState('🎁', 'Aún no hay detalles guardados en la cajita.');
-      return;
-    }
-
-    const iconos = { carta: '💌', juego: '🎮', mensaje: '💬', bitacora: '📖', otro: '✨' };
-
-    container.innerHTML = items.map(item => `
-      <div class="item-card cajita-card">
+  container.innerHTML = data.map(c => {
+    const safeId = escAttr(c.id);
+    return `
+      <div class="item-card">
         <div class="item-header">
-          <div>
-            <div class="item-title">${iconos[item.tipo] || '✨'} ${esc(item.titulo)}</div>
-            <div class="item-meta">
-              ${item.tipo ? esc(item.tipo) : 'otro'} ${item.fecha ? ' · ' + formatDate(item.fecha) : ''}
-            </div>
-          </div>
+          <div class="item-title">${esc(c.titulo)}</div>
+          <span class="badge badge-${escAttr(c.estado || 'pendiente')}">${estadoLabel[c.estado] || c.estado}</span>
         </div>
-        <p class="item-desc">${esc(item.descripcion || '')}</p>
-        ${item.enlace ? `<a class="btn-link-recuerdo" href="${esc(item.enlace)}" target="_blank" rel="noopener">Abrir detalle especial ♡</a>` : ''}
+        ${c.fecha ? `<div class="item-meta">📆 ${formatFecha(c.fecha)}</div>` : ''}
+        ${c.descripcion ? `<div class="item-desc">${esc(c.descripcion)}</div>` : ''}
         <div class="item-actions">
-          <button class="btn btn-sm btn-edit" onclick="editarCajitaSeguro('${esc(item.id)}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('cajita', '${esc(item.id)}')">Eliminar</button>
+          ${c.estado === 'pendiente' ? `<button class="btn btn-sm" onclick="toggleCitaEstado('${safeId}', 'cumplida')">✓ Cumplida</button>` : ''}
+          <button class="btn btn-sm btn-edit" onclick="editarCitaSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="deleteItem('citas', '${safeId}')">Eliminar</button>
         </div>
       </div>
-    `).join('');
-  } catch (err) {
-    console.error('Error al cargar cajita:', err);
-    container.innerHTML = '<div style="color:var(--danger);padding:20px;">Error al cargar la cajita.</div>';
-  }
-}
-
-function editarCajitaSeguro(id) {
-  const item = (window.cajitaCache || []).find(x => String(x.id) === String(id));
-  if (!item) {
-    toast('No se encontró el detalle para editar.');
-    return;
-  }
-  openModal(
-    'cajita',
-    item.id,
-    item.titulo || '',
-    item.tipo || 'otro',
-    item.descripcion || '',
-    item.enlace || '',
-    normalizarFecha(item.fecha)
-  );
-}
-window.editarCajitaSeguro = editarCajitaSeguro;
-
-// ── MI CUENTA / PERFIL ────────────────────────────────────────
-async function abrirModalPerfil() {
-  if (!state.currentUser || !state.currentUser.id) {
-    toast('Primero inicia sesión.');
-    return;
-  }
-
-  $('perfil-vincular-message').textContent = '';
-  $('perfil-input-codigo').value = '';
-
-  try {
-    const data = await api('GET', '/api/auth/perfil/' + encodeURIComponent(state.currentUser.id));
-
-    if (!data.ok) {
-      toast(data.error || 'No se pudo cargar el perfil.');
-      return;
-    }
-
-    const u = data.usuario;
-    $('perfil-codigo-pareja').textContent = u.codigo_pareja || '—';
-
-    if (u.pareja_id) {
-      $('perfil-seccion-vincular').style.display = 'none';
-    } else {
-      $('perfil-seccion-vincular').style.display = 'block';
-    }
-
-    $('perfil-display-name').value = u.display_name || u.nombre || u.usuario || '';
-    $('perfil-usuario').value = u.usuario || '';
-    $('perfil-contrasena-actual').value = '';
-    $('perfil-nueva-contrasena').value = '';
-    $('perfil-color').value = u.color_perfil || '#22d3ee';
-    if ($('perfil-fecha-relacion')) {
-      $('perfil-fecha-relacion').value = normalizarFecha(u.fecha_relacion);
-      $('perfil-fecha-relacion').max = hoyLocalISO();
-    }
-    state.currentUser.pareja_id = u.pareja_id || null;
-
-    $('modal-perfil').classList.add('open');
-  } catch (err) {
-    console.error(err);
-    toast('Error al cargar perfil.');
-  }
-}
-
-async function guardarPerfil() {
-  if (!state.currentUser || !state.currentUser.id) {
-    toast('Primero inicia sesión.');
-    return;
-  }
-
-  const displayName = $('perfil-display-name').value.trim();
-  const usuario = $('perfil-usuario').value.trim();
-  const contrasenaActual = $('perfil-contrasena-actual').value.trim();
-  const nuevaContrasena = $('perfil-nueva-contrasena').value.trim();
-  const colorPerfil = $('perfil-color').value || '#22d3ee';
-  const fechaRelacion = $('perfil-fecha-relacion') ? $('perfil-fecha-relacion').value.trim() : '';
-
-  if (!usuario || !displayName) {
-    toast('El nombre visible y el usuario son obligatorios.');
-    return;
-  }
-
-  const errPerfil =
-    errorLongitud(displayName, 'El nombre visible', 2, 150) ||
-    (!/^[a-zA-Z0-9_.]{2,30}$/.test(usuario) ? 'El usuario debe tener 2-30 caracteres: letras, números, punto o guion bajo (sin espacios).' : '') ||
-    (nuevaContrasena && nuevaContrasena.length < 6 ? 'La nueva contraseña debe tener al menos 6 caracteres.' : '') ||
-    (nuevaContrasena && !contrasenaActual ? 'Escribe tu contraseña actual para cambiarla.' : '') ||
-    (fechaEsFutura(fechaRelacion) ? 'La fecha de inicio de la relación no puede estar en el futuro.' : '');
-  if (errPerfil) { toast(errPerfil); return; }
-
-  try {
-    const data = await api('PUT', '/api/auth/perfil/' + encodeURIComponent(state.currentUser.id), {
-      usuario,
-      nombre: displayName,
-      display_name: displayName,
-      color_perfil: colorPerfil,
-      fecha_relacion: fechaRelacion || null,
-      contrasena_actual: contrasenaActual,
-      nueva_contrasena: nuevaContrasena
-    });
-
-    if (!data.ok) {
-      toast(data.error || 'No se pudo actualizar el perfil.');
-      return;
-    }
-
-    state.currentUser.usuario = data.usuario.usuario;
-    state.currentUser.nombre = data.usuario.nombre;
-    state.currentUser.display_name = data.usuario.display_name;
-    state.currentUser.color_perfil = data.usuario.color_perfil;
-    sessionStorage.setItem('siga_user', JSON.stringify(state.currentUser));
-
-    renderUsuarioActual();
-    closeModal('modal-perfil');
-    toast('✓ Perfil actualizado con éxito');
-
-    if (typeof loadDashboard === 'function') {
-      await loadDashboard();
-    }
-  } catch (err) {
-    console.error(err);
-    toast('Error de conexión al guardar perfil.');
-  }
-}
-window.guardarPerfil = guardarPerfil;
-
-async function vincularDesdePerfil() {
-  const codigo = $('perfil-input-codigo').value.trim().toUpperCase();
-  const msgEl  = $('perfil-vincular-message');
-
-  if (!codigo || codigo.length !== 6) {
-    msgEl.style.color = '#f87171';
-    msgEl.textContent = 'El código debe tener 6 caracteres.';
-    return;
-  }
-
-  msgEl.style.color = '#aaa';
-  msgEl.textContent = 'Vinculando...';
-
-  try {
-    const data = await api('POST', '/api/auth/vincular', {
-      usuario_id: String(state.currentUser.id),
-      codigo_pareja: codigo
-    });
-
-    if (data.ok) {
-      msgEl.style.color = '#4ade80';
-      msgEl.textContent = '✅ ¡Vinculación exitosa! Reiniciando espacio...';
-      setTimeout(() => {
-        closeModal('modal-perfil');
-        window.location.reload();
-      }, 2000);
-    } else {
-      msgEl.style.color = '#f87171';
-      msgEl.textContent = data.error || 'Código incorrecto o ya usado.';
-    }
-  } catch (err) {
-    console.error(err);
-    msgEl.style.color = '#f87171';
-    msgEl.textContent = 'Error de conexión.';
-  }
-}
-
-// ── ESCAPING DE TEXTO ─────────────────────────────────────────
-function esc(str) {
-  if (str === undefined || str === null) return '';
-  const mapa = {
-    '&': String.fromCharCode(38, 97, 109, 112, 59),
-    '<': String.fromCharCode(38, 108, 116, 59),
-    '>': String.fromCharCode(38, 103, 116, 59),
-    '"': String.fromCharCode(38, 113, 117, 111, 116, 59),
-    "'": String.fromCharCode(38, 35, 51, 57, 59)
-  };
-  return String(str).replace(/[&<>"']/g, (m) => mapa[m]);
-}
-
-function emptyState(icon, msg) {
-  return `
-    <div class="empty-state">
-      <div class="empty-state-icon">${icon}</div>
-      <div class="empty-state-text">${msg}</div>
-    </div>
-  `;
-}
-
-const modalCrud = $('modal-crud');
-if (modalCrud) {
-  modalCrud.addEventListener('click', function(e) {
-    if (e.target === this) closeModal('modal-crud');
-  });
-}
-
-const modalPerfil = $('modal-perfil');
-if (modalPerfil) {
-  modalPerfil.addEventListener('click', function(e) {
-    if (e.target === this) closeModal('modal-perfil');
-  });
-}
-
-/* ============================================================
-   MÓDULO: Nuestro Tiempo
-   ============================================================ */
-function sonidoMatch() {
-  try {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioContext();
-    const notas = [523.25, 659.25, 783.99, 1046.5];
-
-    notas.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.12);
-      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.12 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.12 + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + i * 0.12);
-      osc.stop(ctx.currentTime + i * 0.12 + 0.2);
-    });
-  } catch {}
-}
-
-function matchSigueVigente(match) {
-  const fecha = normalizarFecha(match.fecha);
-  const horaFin = match.fin_coincidencia || '';
-  if (!fecha || !horaFin) return false;
-  const finMatch = new Date(`${fecha}T${String(horaFin).substring(0, 5)}:00`);
-  if (isNaN(finMatch.getTime())) return false;
-  return finMatch >= new Date();
-}
-
-function claveMatch(match) {
-  return `match_avisado_${state.currentUser?.id || 'anonimo'}_${normalizarFecha(match.fecha)}_${match.inicio_coincidencia || ''}_${match.fin_coincidencia || ''}`;
-}
-
-function mostrarAvisoMatch(coincidencias) {
-  const matches = coincidencias.filter(c => c.hay_coincidencia && matchSigueVigente(c));
-  if (!matches.length) return;
-
-  const matchNuevo = matches.find(m => localStorage.getItem(claveMatch(m)) !== '1');
-  if (!matchNuevo) return;
-
-  localStorage.setItem(claveMatch(matchNuevo), '1');
-  sonidoMatch();
-
-  const aviso = document.createElement('div');
-  aviso.className = 'match-toast';
-  aviso.innerHTML = `
-    <div class="match-toast-icon">✨</div>
-    <div>
-      <div class="match-toast-title">¡MATCH DE TIEMPO!</div>
-      <div class="match-toast-text">
-        Hay un ratito donde sí pueden verse 💙<br>
-        <strong>${formatHora(matchNuevo.inicio_coincidencia)} — ${formatHora(matchNuevo.fin_coincidencia)}</strong>
-      </div>
-    </div>
-  `;
-
-  document.body.appendChild(aviso);
-  setTimeout(() => aviso.classList.add('show'), 50);
-  setTimeout(() => {
-    aviso.classList.remove('show');
-    setTimeout(() => aviso.remove(), 400);
-  }, 4200);
-}
-
-const tiempoState = {
-  usuarioId:   null,
-  nombre:      null,
-  usuarioSlug: null,
-  editandoId:  null,
-  tabActual:   'mis',
-};
-
-function seleccionarTiempoUser(slug) {
-  tiempoState.usuarioSlug = slug;
-  document.querySelectorAll('.tiempo-user-btn').forEach(b => b.classList.remove('selected'));
-  const btn = slug === 'yo' ? $('tbtn-yo') : $('tbtn-ella');
-  if (btn) btn.classList.add('selected');
-  if ($('t-pass')) $('t-pass').focus();
-}
-
-async function loginTiempo() {
-  const slug = tiempoState.usuarioSlug;
-  const contrasena = $('t-pass') ? $('t-pass').value.trim() : '';
-  const errEl = $('t-login-error');
-
-  if (errEl) errEl.textContent = '';
-  if (!slug) { if (errEl) errEl.textContent = 'Elige quién eres (Yo o Ella).'; return; }
-  if (!contrasena) { if (errEl) errEl.textContent = 'Ingresa tu contraseña.'; return; }
-
-  try {
-    const data = await api('POST', '/api/auth/login', { usuario: slug, contrasena });
-    if (!data.ok) {
-      if (errEl) errEl.textContent = data.error || 'Credenciales incorrectas.';
-      return;
-    }
-    sessionStorage.setItem('siga_token', data.token);
-    tiempoState.usuarioId = String(data.usuario_id);
-    tiempoState.nombre = data.nombre;
-    tiempoState.usuarioSlug = slug;
-
-    if ($('tiempo-login-wrap')) $('tiempo-login-wrap').style.display = 'none';
-    if ($('tiempo-panel')) $('tiempo-panel').classList.add('active');
-    if ($('tiempo-badge-nombre')) $('tiempo-badge-nombre').textContent = data.nombre || slug;
-    if ($('t-pass')) $('t-pass').value = '';
-
-    await Promise.all([loadDisponibilidades(), loadCoincidencias()]);
-  } catch {
-    if (errEl) errEl.textContent = 'No se pudo conectar con el servidor.';
-  }
-}
-
-function logoutTiempo() {
-  navigateTo('dashboard');
-}
-
-function initTiempoPage() {
-  const loginWrap = $('tiempo-login-wrap');
-  const panel = $('tiempo-panel');
-
-  if (!state.currentUser || !state.currentUser.id) {
-    if (loginWrap) loginWrap.style.display = 'none';
-    if (panel) {
-      panel.classList.remove('active');
-      panel.style.display = 'none';
-    }
-    toast('Primero inicia sesión.');
-    return;
-  }
-
-  tiempoState.usuarioId = String(state.currentUser.id);
-  tiempoState.nombre = state.currentUser.display_name || state.currentUser.nombre || state.currentUser.usuario;
-  tiempoState.usuarioSlug = state.currentUser.usuario;
-
-  if (loginWrap) loginWrap.style.display = 'none';
-  if (panel) {
-    panel.classList.add('active');
-    panel.style.display = 'block';
-  }
-  if ($('tiempo-badge-nombre')) $('tiempo-badge-nombre').textContent = tiempoState.nombre;
-
-  loadDisponibilidades();
-  loadCoincidencias();
-}
-window.initTiempoPage = initTiempoPage;
-
-function switchTiempoTab(tab) {
-  tiempoState.tabActual = tab;
-  document.querySelectorAll('#page-tiempo .tiempo-tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('#page-tiempo .tiempo-tab-content').forEach(c => c.classList.remove('active'));
-
-  const tabBtn = tab === 'mis' ? $('ttab-mis') : $('ttab-coin');
-  const tabContent = tab === 'mis' ? $('tcontent-mis') : $('tcontent-coin');
-  if (tabBtn) tabBtn.classList.add('active');
-  if (tabContent) tabContent.classList.add('active');
-
-  if (tab === 'coincidencias') loadCoincidencias();
-}
-
-async function loadDisponibilidades() {
-  const container = $('list-disponibilidades');
-  if (!container || !tiempoState.usuarioId) return;
-  container.innerHTML = '<div style="color:var(--text-muted);padding:16px;">Cargando...</div>';
-
-  try {
-    const items = await api('GET', '/api/tiempo/disponibilidad?usuario_id=' + encodeURIComponent(tiempoState.usuarioId));
-    if (!Array.isArray(items) || !items.length) {
-      container.innerHTML = `
-        <div class="tiempo-empty">
-          <div class="tiempo-empty-icon">🕐</div>
-          <div class="tiempo-empty-text">No tienes disponibilidades registradas.<br/>Agrega una para que podamos encontrar un momento.</div>
-        </div>`;
-      return;
-    }
-
-    container.innerHTML = items.map(d => {
-      const fechaInfo = formatFechaCorta(d.fecha);
-      const fechaEditar = normalizarFecha(d.fecha);
-
-      return `
-        <div class="disp-item">
-          <div class="disp-fecha-block">
-            <div class="disp-fecha-dia">${fechaInfo.dia}</div>
-            <div class="disp-fecha-mes">${fechaInfo.mes}</div>
-          </div>
-          <div class="disp-info">
-            <div class="disp-horas">${formatHora(d.hora_inicio)} — ${formatHora(d.hora_fin)}</div>
-            <div class="disp-msg">
-              ${fechaInfo.texto === 'Fecha por revisar' ? 'Fecha pendiente de revisar' : fechaInfo.texto}
-              ${d.lugar ? ' · 📍 ' + esc(d.lugar) : ''}
-              ${d.mensaje ? ' · ' + esc(d.mensaje) : ''}
-            </div>
-          </div>
-          <div class="disp-actions">
-            <button class="btn btn-sm btn-edit" onclick="editarDisponibilidad('${esc(d.id)}', '${fechaEditar}', '${d.hora_inicio}', '${d.hora_fin}', '${esc(d.lugar || '')}', '${esc(d.mensaje || '')}')">✎</button>
-            <button class="btn btn-sm btn-delete" onclick="eliminarDisponibilidad('${esc(d.id)}')">✕</button>
-          </div>
-        </div>`;
-    }).join('');
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:16px;">Error al cargar disponibilidades.</div>';
-  }
-}
-
-async function loadCoincidencias() {
-  const container = $('list-coincidencias');
-  if (!container || !tiempoState.usuarioId) return;
-  container.innerHTML = '<div style="color:var(--text-muted);padding:16px;">Calculando coincidencias...</div>';
-
-  try {
-    const data = await api('GET', '/api/tiempo/coincidencias?usuario_id=' + encodeURIComponent(tiempoState.usuarioId));
-
-    if (data.sin_par) {
-      container.innerHTML = `
-        <div class="tiempo-empty">
-          <div class="tiempo-empty-icon">🌙</div>
-          <div class="tiempo-empty-text">El otro usuario aún no ha registrado disponibilidad.</div>
-        </div>`;
-      return;
-    }
-
-    const { coincidencias } = data;
-    if (!coincidencias || !coincidencias.length) {
-      container.innerHTML = `
-        <div class="tiempo-empty">
-          <div class="tiempo-empty-icon">🌙</div>
-          <div class="tiempo-empty-text">Aún no hay match de tiempo.</div>
-        </div>`;
-      return;
-    }
-
-    mostrarAvisoMatch(coincidencias);
-
-    container.innerHTML = coincidencias.map(c => {
-      const fechaStr = formatFechaLarga(c.fecha);
-      const mi = c.mi_disponibilidad || {};
-      const otra = c.otra_disponibilidad || {};
-
-      if (c.hay_coincidencia) {
-        return `
-          <div class="coincidencia-card match">
-            <div class="coincidencia-header">
-              <span style="font-size:1.1rem;">💙</span>
-              <div class="coincidencia-fecha">${fechaStr}</div>
-            </div>
-            <div class="coincidencia-resultado found">✨ MATCH de tiempo 💙</div>
-            <div class="coincidencia-horario">⏰ ${formatHora(c.inicio_coincidencia)} — ${formatHora(c.fin_coincidencia)}</div>
-            <div class="coincidencia-mi-disp">
-              <strong>Tu bloque:</strong> <span>${formatHora(mi.hora_inicio)} – ${formatHora(mi.hora_fin)}</span>
-            </div>
-            <div class="coincidencia-mi-disp" style="margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:10px;">
-              <strong>Su bloque:</strong> <span>${formatHora(otra.hora_inicio)} – ${formatHora(otra.hora_fin)}</span>
-            </div>
-          </div>`;
-      }
-
-      return `
-        <div class="coincidencia-card no-match">
-          <div class="coincidencia-header">
-            <span style="font-size:1.1rem;">🌙</span>
-            <div class="coincidencia-fecha">${fechaStr}</div>
-          </div>
-          <div class="coincidencia-resultado not-found">Sin match por ahora 🌙</div>
-        </div>`;
-    }).join('');
-  } catch {
-    container.innerHTML = '<div style="color:var(--danger);padding:16px;">Error al calcular coincidencias.</div>';
-  }
-}
-
-function openModalTiempo() {
-  tiempoState.editandoId = null;
-  if ($('modal-tiempo-title')) $('modal-tiempo-title').textContent = 'Agregar disponibilidad';
-  if ($('t-fecha')) { $('t-fecha').value = ''; $('t-fecha').min = hoyLocalISO(); }
-  if ($('t-inicio')) $('t-inicio').value = '';
-  if ($('t-fin')) $('t-fin').value = '';
-  if ($('t-lugar')) $('t-lugar').value = '';
-  if ($('t-mensaje')) $('t-mensaje').value = '';
-  $('modal-tiempo').classList.add('open');
-}
-
-function editarDisponibilidad(id, fecha, inicio, fin, lugar, mensaje) {
-  tiempoState.editandoId = String(id);
-  if ($('modal-tiempo-title')) $('modal-tiempo-title').textContent = 'Editar disponibilidad';
-  if ($('t-fecha')) { $('t-fecha').value = fecha; $('t-fecha').min = hoyLocalISO(); }
-  if ($('t-inicio')) $('t-inicio').value = inicio.substring(0, 5);
-  if ($('t-fin')) $('t-fin').value = fin.substring(0, 5);
-  if ($('t-lugar')) $('t-lugar').value = lugar || '';
-  if ($('t-mensaje')) $('t-mensaje').value = mensaje || '';
-  $('modal-tiempo').classList.add('open');
-}
-
-async function guardarDisponibilidad() {
-  if (!tiempoState.usuarioId) { toast('Primero inicia sesión en el módulo.'); return; }
-
-  const fecha = $('t-fecha') ? $('t-fecha').value.trim() : '';
-  const inicio = $('t-inicio') ? $('t-inicio').value.trim() : '';
-  const fin = $('t-fin') ? $('t-fin').value.trim() : '';
-  const lugar = $('t-lugar') ? $('t-lugar').value.trim() : '';
-  const mensaje = $('t-mensaje') ? $('t-mensaje').value.trim() : '';
-
-  if (!fecha || !inicio || !fin) { toast('Fecha, hora inicio y hora fin son obligatorios.'); return; }
-  if (inicio >= fin) { toast('La hora de inicio debe ser menor que la de fin.'); return; }
-  if (fechaEsPasada(fecha)) { toast('No puedes registrar disponibilidad en una fecha pasada.'); return; }
-  if (fecha === hoyLocalISO() && fin <= ahoraLocalHHMM()) { toast('Ese horario de hoy ya pasó. Elige una hora de fin posterior.'); return; }
-  if (lugar.length > 150) { toast('El lugar no puede superar 150 caracteres.'); return; }
-  if (mensaje.length > 300) { toast('El mensaje no puede superar 300 caracteres.'); return; }
-
-  const body = {
-    usuario_id: String(tiempoState.usuarioId),
-    fecha,
-    hora_inicio: inicio,
-    hora_fin: fin,
-    lugar: lugar || null,
-    mensaje: mensaje || null,
-  };
-
-  try {
-    const data = tiempoState.editandoId
-      ? await api('PUT', '/api/tiempo/disponibilidad/' + encodeURIComponent(tiempoState.editandoId), body)
-      : await api('POST', '/api/tiempo/disponibilidad', body);
-
-    if (data && data.error) { toast(data.error); return; }
-
-    toast(tiempoState.editandoId ? '✓ Disponibilidad actualizada' : '✓ Disponibilidad guardada');
-    closeModal('modal-tiempo');
-    tiempoState.editandoId = null;
-    await Promise.all([loadDisponibilidades(), loadCoincidencias(), loadDashboard()]);
-  } catch {
-    toast('Error al guardar disponibilidad.');
-  }
-}
-
-async function eliminarDisponibilidad(id) {
-  if (!confirm('¿Quitar esta disponibilidad?')) return;
-  try {
-    await api('DELETE', '/api/tiempo/disponibilidad/' + encodeURIComponent(id), { usuario_id: String(tiempoState.usuarioId) });
-    toast('Eliminado correctamente.');
-    await Promise.all([loadDisponibilidades(), loadCoincidencias()]);
-  } catch {
-    toast('Error al eliminar.');
-  }
-}
-
-function formatHora(h) {
-  if (!h) return '';
-  return String(h).substring(0, 5);
-}
-
-// ── MODO AVIÓN ──────────────────────────────────────────────────
-async function loadCalma() {
-  const box = $('calma-activa-box');
-  if (!box) return;
-
-  if (!state.currentUser || !state.currentUser.id) {
-    box.innerHTML = `<div class="calma-empty"><div class="calma-empty-icon">✈️</div><h3>Primero inicia sesión</h3></div>`;
-    return;
-  }
-
-  box.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando Modo avión...</div>';
-
-  try {
-    const data = await api('GET', '/api/calma/estado');
-    if (!data.ok) return;
-
-    const activo = !!data.activo && data.modo;
-    const modo = data.modo;
-    const soyAdmin = state.currentUser.rol === 'admin';
-    const yoSoyQuienActivo = activo && String(modo.usuario_id) === String(state.currentUser.id);
-
-    if (!activo) {
-      box.innerHTML = `
-        <div class="modo-avion-card">
-          <div class="modo-avion-icon">✈️</div>
-          <h2>Modo avión</h2>
-          <p>Un botón simple para decir: no estoy disponible por ahora.</p>
-          ${soyAdmin ? `<div class="modo-avion-status tranquilo"><strong>Modo avión desactivado.</strong></div>` : `<button class="btn-save modo-avion-main-btn" onclick="activarModoAvion()">Activar modo avión</button>`}
-        </div>
-      `;
-      return;
-    }
-
-    if (yoSoyQuienActivo) {
-      box.innerHTML = `
-        <div class="modo-avion-card activo">
-          <div class="modo-avion-icon">✈️</div>
-          <h2>Estás en modo avión</h2>
-          <div class="modo-avion-status activo"><strong>Modo avión activo.</strong><span>${esc(modo.mensaje || '')}</span></div>
-          <button class="btn-save modo-avion-main-btn" onclick="desactivarModoAvion()">Desactivar modo avión</button>
-        </div>
-      `;
-      return;
-    }
-
-    box.innerHTML = `
-      <div class="modo-avion-card activo">
-        <div class="modo-avion-icon">✈️</div>
-        <h2>${esc(modo.usuario_nombre || 'Esta persona')} está en modo avión</h2>
-        <div class="modo-avion-status activo"><strong>Modo avión activo.</strong><span>${esc(modo.mensaje || '')}</span></div>
-      </div>
     `;
-  } catch {
-    box.innerHTML = `<div class="calma-empty"><h3>Error al cargar Modo avión</h3></div>`;
-  }
+  }).join('');
+
+  cargarBuzonCitas();
 }
 
-async function activarModoAvion() {
-  if (!state.currentUser || !state.currentUser.id) return;
-  try {
-    const data = await api('POST', '/api/calma/activar', {
-      usuario_id: String(state.currentUser.id),
-      mensaje: 'Estoy en modo avión. No estoy disponible por ahora.'
-    });
-    if (data.ok) { toast('Modo avión activado.'); loadCalma(); }
-  } catch { toast('Error al activar Modo avión.'); }
+async function toggleCitaEstado(id, estado) {
+  await api('PUT', `/api/citas/${encodeURIComponent(id)}`, { estado });
+  toast('Actualizado ♡');
+  loadCitas();
 }
 
-async function desactivarModoAvion() {
-  if (!state.currentUser || !state.currentUser.id) return;
-  try {
-    const data = await api('POST', '/api/calma/desactivar', { usuario_id: String(state.currentUser.id) });
-    if (data.ok) { toast('Modo avión desactivado.'); loadCalma(); }
-  } catch { toast('Error al desactivar Modo avión.'); }
-}
+// ── BUZÓN DE SOLICITUDES DE CITA ─────────────────────────────
+let buzonPropuestasCache = [];
 
-window.loadCalma = loadCalma;
-window.activarModoAvion = activarModoAvion;
-window.desactivarModoAvion = desactivarModoAvion;
-
-document.addEventListener('DOMContentLoaded', actualizarVisibilidadAdminNav);
-window.mostrarPanelAdminSiCorresponde = actualizarVisibilidadAdminNav;
-
-// ── BUZÓN DE SOLICITUDES DE CITAS ───────────────────────────────
-const ESTADOS_PROPUESTA = {
-  pendiente:  { color: '#ffca28', texto: 'Pendiente' },
-  reagendada: { color: '#7aaef0', texto: 'Reagendada' },
-  aceptada:   { color: '#4ade80', texto: 'Aceptada' },
-  rechazada:  { color: '#f87171', texto: 'Rechazada' },
-  cancelada:  { color: '#9ca3af', texto: 'Cancelada' },
-  vencida:    { color: '#9ca3af', texto: 'Vencida' }
-};
-
-function obtenerBuzonCitasContainer() {
-  let buzon = $('buzon-citas-box');
-  if (buzon) return buzon;
-
-  const pageCitas = $('page-citas') || $('list-citas')?.parentElement;
-  if (!pageCitas) return null;
-
-  buzon = document.createElement('div');
-  buzon.id = 'buzon-citas-box';
-  buzon.className = 'buzon-box';
-  pageCitas.appendChild(buzon);
-  return buzon;
-}
-
-function renderPropuesta(p) {
-  const est = ESTADOS_PROPUESTA[p.estado] || ESTADOS_PROPUESTA.pendiente;
-  const quien = p.soy_remitente ? `Tú → ${esc(p.destinatario_nombre || 'tu pareja')}` : `${esc(p.remitente_nombre || 'Tu pareja')} → tú`;
-  const cuando = `${formatFechaLarga(p.fecha)}${p.hora ? ' · ' + esc(p.hora) : ''}`;
-
-  let acciones = '';
-  if (p.puedo_responder) {
-    acciones = `
-      <button class="btn btn-sm btn-buzon-ok" onclick="responderPropuesta('${esc(p.id)}', 'aceptada')">Aceptar</button>
-      <button class="btn btn-sm" onclick="abrirReagendarPropuesta('${esc(p.id)}')">Reagendar</button>
-      <button class="btn btn-sm btn-delete" onclick="responderPropuesta('${esc(p.id)}', 'rechazada')">Rechazar</button>
-    `;
-  } else if (p.puedo_cancelar) {
-    acciones = `
-      <span class="buzon-esperando">⏳ Esperando respuesta de tu pareja</span>
-      <button class="btn btn-sm btn-delete" onclick="cancelarPropuesta('${esc(p.id)}')">Cancelar</button>
-    `;
-  } else if (p.estado === 'aceptada') {
-    acciones = `<span class="buzon-esperando">✓ Agregada a Nuestros planes</span>`;
-  }
-
-  return `
-    <div class="buzon-item" style="border-left-color:${est.color};">
-      <div class="buzon-item-top">
-        <strong>${esc(p.titulo)}</strong>
-        <span class="buzon-estado" style="color:${est.color};">${est.texto}</span>
-      </div>
-      <div class="buzon-meta">${quien} · 📅 ${cuando}${p.lugar ? ' · 📍 ' + esc(p.lugar) : ''}</div>
-      ${p.descripcion ? `<p class="buzon-desc">${esc(p.descripcion)}</p>` : ''}
-      ${p.ultimo_mensaje ? `<p class="buzon-msg">💬 “${esc(p.ultimo_mensaje)}”</p>` : ''}
-      ${acciones ? `<div class="buzon-acciones">${acciones}</div>` : ''}
-    </div>
-  `;
+function asegurarContenedorBuzon() {
+  let box = document.getElementById('buzon-citas-box');
+  if (box) return box;
+  const page = document.getElementById('page-citas');
+  if (!page) return null;
+  box = document.createElement('div');
+  box.id = 'buzon-citas-box';
+  box.className = 'buzon-box';
+  page.appendChild(box);
+  return box;
 }
 
 async function cargarBuzonCitas() {
-  const buzon = obtenerBuzonCitasContainer();
-  if (!buzon) return;
-
-  buzon.innerHTML = '<div class="buzon-cargando">Cargando buzón...</div>';
-
+  const box = asegurarContenedorBuzon();
+  if (!box) return;
+  box.innerHTML = '<div class="buzon-cargando">Cargando buzón de citas...</div>';
   try {
-    const data = await api('GET', '/api/citas/propuestas/todas');
-
+    const data = await api('GET', '/api/citas/propuestas');
     if (!data || data.ok === false) {
-      buzon.innerHTML = `
-        <div class="buzon-header"><h3>Buzón de Solicitudes 💌</h3></div>
-        <p class="buzon-vacio" style="color:var(--danger);">${esc(data?.error || 'No se pudo cargar el buzón.')}</p>`;
+      box.innerHTML = '';
       return;
     }
+    buzonPropuestasCache = data.propuestas || [];
+    const miId = state.currentUser && state.currentUser.id;
+    const pendientes = buzonPropuestasCache.filter(p => ['pendiente', 'reagendada'].includes(p.estado));
+    const etiquetas = {
+      pendiente: 'Pendiente',
+      reagendada: 'Reagendada',
+      aceptada: 'Aceptada',
+      rechazada: 'Rechazada',
+      cancelada: 'Cancelada'
+    };
+    const colores = {
+      pendiente: '#fbbf24',
+      reagendada: '#38bdf8',
+      aceptada: '#4ade80',
+      rechazada: '#f87171',
+      cancelada: '#9ca3af'
+    };
 
-    const propuestas = Array.isArray(data.propuestas) ? data.propuestas : [];
-    window.buzonCache = propuestas;
-    const porResponder = propuestas.filter(p => p.puedo_responder).length;
-
-    let html = `
+    box.innerHTML = `
       <div class="buzon-header">
-        <h3>Buzón de Solicitudes 💌 ${porResponder ? `<span class="buzon-contador">${porResponder}</span>` : ''}</h3>
-        ${data.tiene_pareja ? '<button class="btn-save btn-sm" onclick="abrirModalPropuesta()">+ Proponer una cita</button>' : ''}
+        <h3>💌 Buzón de citas ${pendientes.length ? `<span class="buzon-contador">${pendientes.length}</span>` : ''}</h3>
+        <button class="btn-add" onclick="abrirModalPropuestaNueva()">+ Proponer cita</button>
       </div>
+      ${buzonPropuestasCache.length === 0
+        ? '<p class="buzon-vacio">Todavía no hay propuestas de cita. Proponle un plan a tu pareja.</p>'
+        : buzonPropuestasCache.map(p => {
+            const safeId = escAttr(p.id);
+            const activa = ['pendiente', 'reagendada'].includes(p.estado);
+            const meTocaResponder = activa && p.ultimo_turno_de !== miId;
+            const soyEmisor = p.emisor_id === miId;
+            const fecha = p.fecha_propuesta ? formatFecha(p.fecha_propuesta) : '';
+            const hora = p.hora_propuesta ? String(p.hora_propuesta).slice(0, 5) : '';
+            return `
+              <div class="buzon-item" style="border-left-color:${colores[p.estado] || '#a78bfa'};">
+                <div class="buzon-item-top">
+                  <strong>${esc(p.titulo)}</strong>
+                  <span class="buzon-estado" style="color:${colores[p.estado] || '#a78bfa'};">${etiquetas[p.estado] || p.estado}</span>
+                </div>
+                <div class="buzon-meta">
+                  Propuesta por ${esc(p.emisor_nombre || 'Usuario')} · 📅 ${fecha} 🕐 ${hora}
+                  ${p.lugar ? ' · 📍 ' + esc(p.lugar) : ''}
+                </div>
+                ${p.descripcion ? `<div class="buzon-desc">${esc(p.descripcion)}</div>` : ''}
+                ${p.mensaje_respuesta ? `<div class="buzon-msg">💬 “${esc(p.mensaje_respuesta)}”</div>` : ''}
+                <div class="buzon-acciones">
+                  ${meTocaResponder ? `
+                    <button class="btn btn-sm btn-buzon-ok" onclick="responderPropuesta('${safeId}', 'aceptar')">✓ Aceptar</button>
+                    <button class="btn btn-sm" onclick="abrirModalReagendar('${safeId}')">🗓️ Reagendar</button>
+                    <button class="btn btn-sm btn-delete" onclick="responderPropuesta('${safeId}', 'rechazar')">✕ Rechazar</button>
+                  ` : activa ? '<span class="buzon-esperando">Esperando respuesta de tu pareja...</span>' : ''}
+                  ${activa && soyEmisor ? `<button class="btn btn-sm" onclick="cancelarPropuesta('${safeId}')">Cancelar</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')
+      }
     `;
-
-    if (!data.tiene_pareja) {
-      html += '<p class="buzon-vacio">Vincúlate con tu pareja desde "Mi cuenta" para enviarse propuestas de citas.</p>';
-    } else if (!propuestas.length) {
-      html += '<p class="buzon-vacio">No hay solicitudes todavía. ¡Propón la primera cita!</p>';
-    } else {
-      html += propuestas.map(renderPropuesta).join('');
-    }
-
-    buzon.innerHTML = html;
-  } catch (e) {
-    console.error('Error al cargar buzón', e);
-    buzon.innerHTML = '<p class="buzon-vacio" style="color:var(--danger);">Error de conexión al cargar el buzón.</p>';
+  } catch (err) {
+    console.error('Error al cargar buzón:', err);
   }
 }
 
-function prepararModalPropuesta(modo, propuesta) {
-  $('prop-modo').value = modo;
-  $('prop-id').value = propuesta ? propuesta.id : '';
-  $('prop-error').textContent = '';
-  $('prop-fecha').min = hoyLocalISO();
-
-  const esNueva = modo === 'nueva';
-  $('prop-bloque-datos').style.display = esNueva ? 'block' : 'none';
-  $('prop-bloque-mensaje').style.display = esNueva ? 'none' : 'block';
-  $('modal-propuesta-title').textContent = esNueva ? 'Proponer una cita 💌' : `Reagendar: ${propuesta.titulo}`;
-  $('prop-btn-guardar').textContent = esNueva ? 'Enviar propuesta' : 'Proponer nueva fecha';
-
-  $('prop-titulo').value = '';
-  $('prop-lugar').value = '';
-  $('prop-descripcion').value = '';
-  $('prop-mensaje').value = '';
-  $('prop-fecha').value = propuesta && propuesta.fecha >= hoyLocalISO() ? propuesta.fecha : '';
-  $('prop-hora').value = propuesta && propuesta.hora ? propuesta.hora : '';
-
-  $('modal-propuesta').classList.add('open');
-  setTimeout(() => (esNueva ? $('prop-titulo') : $('prop-fecha')).focus(), 80);
+function abrirModalPropuestaNueva() {
+  document.getElementById('modal-propuesta-title').textContent = 'Proponer una cita 💌';
+  document.getElementById('prop-id').value = '';
+  document.getElementById('prop-modo').value = 'nueva';
+  document.getElementById('prop-bloque-datos').style.display = 'block';
+  document.getElementById('prop-bloque-mensaje').style.display = 'none';
+  document.getElementById('prop-titulo').value = '';
+  document.getElementById('prop-lugar').value = '';
+  document.getElementById('prop-descripcion').value = '';
+  document.getElementById('prop-fecha').value = '';
+  document.getElementById('prop-hora').value = '';
+  document.getElementById('prop-mensaje').value = '';
+  document.getElementById('prop-error').textContent = '';
+  document.getElementById('prop-btn-guardar').textContent = 'Enviar propuesta';
+  document.getElementById('modal-propuesta').classList.add('open');
 }
 
-function abrirModalPropuesta() {
-  prepararModalPropuesta('nueva', null);
-}
-
-function abrirReagendarPropuesta(id) {
-  const p = (window.buzonCache || []).find(x => String(x.id) === String(id));
-  if (!p) return toast('No se encontró la propuesta.');
-  prepararModalPropuesta('reagendar', p);
+function abrirModalReagendar(id) {
+  const p = buzonPropuestasCache.find(x => String(x.id) === String(id));
+  document.getElementById('modal-propuesta-title').textContent = `Reagendar: ${p ? p.titulo : 'cita'}`;
+  document.getElementById('prop-id').value = id;
+  document.getElementById('prop-modo').value = 'reagendar';
+  document.getElementById('prop-bloque-datos').style.display = 'none';
+  document.getElementById('prop-bloque-mensaje').style.display = 'block';
+  document.getElementById('prop-fecha').value = p && p.fecha_propuesta ? normalizarFecha(p.fecha_propuesta) : '';
+  document.getElementById('prop-hora').value = p && p.hora_propuesta ? String(p.hora_propuesta).slice(0, 5) : '';
+  document.getElementById('prop-mensaje').value = '';
+  document.getElementById('prop-error').textContent = '';
+  document.getElementById('prop-btn-guardar').textContent = 'Enviar nueva fecha';
+  document.getElementById('modal-propuesta').classList.add('open');
 }
 
 async function guardarPropuesta() {
-  const modo = $('prop-modo').value;
-  const errEl = $('prop-error');
-  const fecha = $('prop-fecha').value;
-  const hora = $('prop-hora').value;
+  const modo = document.getElementById('prop-modo').value;
+  const id = document.getElementById('prop-id').value;
+  const fecha = document.getElementById('prop-fecha').value;
+  const hora = document.getElementById('prop-hora').value;
+  const errEl = document.getElementById('prop-error');
   errEl.textContent = '';
 
-  let error = '';
-  if (modo === 'nueva') {
-    const titulo = $('prop-titulo').value.trim();
-    error = (!titulo ? 'Escribe qué quieres hacer en la cita.' : '') ||
-      errorLongitud(titulo, 'El título', 2, 200) ||
-      errorLongitud($('prop-lugar').value, 'El lugar', 0, 200) ||
-      errorLongitud($('prop-descripcion').value, 'Los detalles', 0, 1000);
-  } else {
-    error = errorLongitud($('prop-mensaje').value, 'El mensaje', 0, 500);
+  if (!fecha || !hora) {
+    errEl.textContent = 'Selecciona fecha y hora.';
+    return;
   }
-  error = error ||
-    (!fecha ? 'Elige una fecha.' : '') ||
-    (!hora ? 'Elige una hora.' : '') ||
-    (fechaEsPasada(fecha) ? 'No puedes proponer una cita en una fecha pasada.' : '') ||
-    (momentoEsPasado(fecha, hora) ? 'Ese horario ya pasó. Elige una hora posterior a la actual.' : '');
 
-  if (error) { errEl.textContent = error; return; }
-
-  const btn = $('prop-btn-guardar');
+  const btn = document.getElementById('prop-btn-guardar');
   btn.disabled = true;
   try {
-    const data = modo === 'nueva'
-      ? await api('POST', '/api/citas/propuestas/nueva', {
-          titulo: $('prop-titulo').value.trim(),
-          lugar: $('prop-lugar').value.trim(),
-          descripcion: $('prop-descripcion').value.trim(),
-          fecha,
-          hora
-        })
-      : await api('PUT', `/api/citas/propuestas/${encodeURIComponent($('prop-id').value)}/responder`, {
-          estado: 'reagendada',
-          fecha,
-          hora,
-          mensaje: $('prop-mensaje').value.trim()
-        });
+    let data;
+    if (modo === 'reagendar') {
+      data = await api('PUT', `/api/citas/propuestas/${encodeURIComponent(id)}/responder`, {
+        accion: 'reagendar',
+        fecha_propuesta: fecha,
+        hora_propuesta: hora,
+        mensaje: document.getElementById('prop-mensaje').value.trim()
+      });
+    } else {
+      const titulo = document.getElementById('prop-titulo').value.trim();
+      if (titulo.length < 2) {
+        errEl.textContent = 'Escribe qué quieres hacer (mínimo 2 caracteres).';
+        return;
+      }
+      data = await api('POST', '/api/citas/propuestas', {
+        titulo,
+        lugar: document.getElementById('prop-lugar').value.trim(),
+        descripcion: document.getElementById('prop-descripcion').value.trim(),
+        fecha_propuesta: fecha,
+        hora_propuesta: hora
+      });
+    }
 
-    if (!data || data.ok === false || data.error) {
-      errEl.textContent = (data && data.error) || 'No se pudo guardar la propuesta.';
+    if (!data || data.error) {
+      errEl.textContent = (data && data.error) || 'No se pudo enviar la propuesta.';
       return;
     }
 
     closeModal('modal-propuesta');
-    toast(modo === 'nueva' ? 'Propuesta enviada ♡' : 'Nueva fecha propuesta ♡');
-    await cargarBuzonCitas();
+    toast(modo === 'reagendar' ? 'Nueva fecha enviada 🗓️' : 'Propuesta enviada 💌');
+    cargarBuzonCitas();
   } catch (err) {
-    errEl.textContent = 'Error de conexión.';
+    errEl.textContent = 'Error de conexión con el servidor.';
   } finally {
     btn.disabled = false;
   }
 }
 
-async function responderPropuesta(id, estado) {
-  const textos = {
-    aceptada: '¿Aceptar esta cita? Se agregará a "Nuestros planes".',
-    rechazada: '¿Rechazar esta propuesta?'
-  };
-  if (!confirm(textos[estado] || '¿Confirmar?')) return;
-
-  const mensaje = prompt('Puedes dejar un mensaje opcional (máx. 500 caracteres):') || '';
-  if (mensaje.length > 500) { toast('El mensaje no puede superar 500 caracteres.'); return; }
-
-  const data = await api('PUT', `/api/citas/propuestas/${encodeURIComponent(id)}/responder`, { estado, mensaje: mensaje.trim() });
-  if (!data || data.ok === false || data.error) {
-    toast((data && data.error) || 'No se pudo responder la propuesta.');
+async function responderPropuesta(id, accion) {
+  let mensaje = '';
+  if (accion === 'rechazar') {
+    mensaje = prompt('¿Quieres dejar un motivo breve? (opcional)') || '';
+  }
+  const data = await api('PUT', `/api/citas/propuestas/${encodeURIComponent(id)}/responder`, { accion, mensaje });
+  if (!data || data.error) {
+    toast((data && data.error) || 'No se pudo responder.');
     return;
   }
-  toast(estado === 'aceptada' ? '¡Cita aceptada! Ya está en sus planes ♡' : 'Propuesta rechazada.');
-  if (estado === 'aceptada') await loadCitas();
-  else await cargarBuzonCitas();
+  toast(accion === 'aceptar' ? '¡Cita aceptada y agregada a Nuestros planes! 💕' : 'Propuesta rechazada.');
+  loadCitas();
 }
 
 async function cancelarPropuesta(id) {
-  if (!confirm('¿Cancelar esta propuesta?')) return;
-  const data = await api('PUT', `/api/citas/propuestas/${encodeURIComponent(id)}/cancelar`, {});
-  if (!data || data.ok === false || data.error) {
+  if (!confirm('¿Cancelar esta propuesta de cita?')) return;
+  const data = await api('DELETE', `/api/citas/propuestas/${encodeURIComponent(id)}`);
+  if (!data || data.error) {
     toast((data && data.error) || 'No se pudo cancelar.');
     return;
   }
   toast('Propuesta cancelada.');
-  await cargarBuzonCitas();
+  cargarBuzonCitas();
 }
 
-window.abrirModalPropuesta = abrirModalPropuesta;
-window.abrirReagendarPropuesta = abrirReagendarPropuesta;
+window.abrirModalPropuestaNueva = abrirModalPropuestaNueva;
+window.abrirModalReagendar = abrirModalReagendar;
 window.guardarPropuesta = guardarPropuesta;
 window.responderPropuesta = responderPropuesta;
 window.cancelarPropuesta = cancelarPropuesta;
-window.cargarBuzonCitas = cargarBuzonCitas;
 
-// ── DENUNCIA PROTOCOLAR ─────────────────────────────────────────
-const CATEGORIAS_DENUNCIA = {
-  violencia_psicologica: 'Violencia psicológica',
-  violencia_fisica: 'Violencia física',
-  acoso_o_control: 'Acoso o control excesivo',
-  amenazas: 'Amenazas',
-  contenido_inapropiado: 'Contenido inapropiado',
-  suplantacion_o_cuenta: 'Suplantación / cuenta',
-  otro: 'Otro'
+// ── PLAYLIST ───────────────────────────────────────────────
+window.playlistCache = [];
+
+function editarPlaylistSeguro(id) {
+  const s = window.playlistCache.find(item => String(item.id) === String(id));
+  if (!s) return;
+  openModal('playlist', s.id, s.titulo || '', s.artista || '', s.enlace || '', s.frase || '');
+}
+
+function getEmbedUrl(enlace) {
+  if (!enlace) return null;
+
+  const sp = enlace.match(/open\.spotify\.com\/(track|album|playlist)\/([a-zA-Z0-9]+)/);
+  if (sp) return { tipo: 'spotify', src: `https://open.spotify.com/embed/${sp[1]}/${sp[2]}?utm_source=generator&theme=0` };
+
+  const yt = enlace.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  if (yt) return { tipo: 'youtube', src: `https://www.youtube.com/embed/${yt[1]}` };
+
+  return null;
+}
+
+async function loadPlaylist() {
+  const container = document.getElementById('list-playlist');
+  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+  const data = await api('GET', '/api/playlist');
+
+  if (!Array.isArray(data) || !data.length) {
+    window.playlistCache = [];
+    container.innerHTML = emptyState('🎵', 'La playlist está vacía.<br>Agrega una canción que te recuerde a ella.');
+    return;
+  }
+
+  window.playlistCache = data;
+
+  container.innerHTML = data.map(s => {
+    const safeId = escAttr(s.id);
+    const embed = getEmbedUrl(s.enlace);
+    const validLink = s.enlace && /^https?:\/\//i.test(s.enlace) ? s.enlace : '';
+
+    return `
+      <div class="item-card">
+        <div class="song-item" style="background:none;border:none;padding:0;margin-bottom:${embed ? '14px' : '0'};">
+          <div class="song-icon">🎵</div>
+          <div class="song-info">
+            <div class="song-title">${esc(s.titulo)}</div>
+            ${s.artista ? `<div class="song-artist">${esc(s.artista)}</div>` : ''}
+            ${s.frase ? `<div class="song-frase">"${esc(s.frase)}"</div>` : ''}
+          </div>
+          ${validLink && !embed ? `<a class="btn-play" href="${escAttr(validLink)}" target="_blank" rel="noopener noreferrer">▶ Escuchar</a>` : ''}
+        </div>
+        ${embed ? `
+          <div style="margin-top:8px;border-radius:10px;overflow:hidden;">
+            <iframe src="${escAttr(embed.src)}" width="100%" height="${embed.tipo === 'spotify' ? '152' : '200'}"
+              frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              loading="lazy"></iframe>
+          </div>
+        ` : ''}
+        <div class="item-actions" style="margin-top:12px;">
+          <button class="btn btn-sm btn-edit" onclick="editarPlaylistSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="deleteItem('playlist', '${safeId}')">Eliminar</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── RAZONES ────────────────────────────────────────────────
+window.razonesCache = [];
+
+function editarRazonSeguro(id) {
+  const r = window.razonesCache.find(item => String(item.id) === String(id));
+  if (!r) return;
+  openModal('razones', r.id, r.texto || '');
+}
+
+async function loadRazones() {
+  const container = document.getElementById('list-razones');
+  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+  const data = await api('GET', '/api/razones');
+
+  if (!Array.isArray(data) || !data.length) {
+    window.razonesCache = [];
+    container.innerHTML = emptyState('💜', 'Aún no hay razones escritas.<br>Tómate tu tiempo.');
+    return;
+  }
+
+  window.razonesCache = data;
+
+  container.innerHTML = data.map((r, i) => {
+    const safeId = escAttr(r.id);
+    return `
+      <div class="razon-item">
+        <div class="razon-num">${String(i + 1).padStart(2, '0')}</div>
+        <div class="razon-texto">${esc(r.texto)}</div>
+        <div class="item-actions" style="margin-top:0;flex-shrink:0;">
+          <button class="btn btn-sm btn-edit" onclick="editarRazonSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="deleteItem('razones', '${safeId}')">Eliminar</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── PROMESAS ───────────────────────────────────────────────
+window.promesasCache = [];
+
+function editarPromesaSeguro(id) {
+  const p = window.promesasCache.find(item => String(item.id) === String(id));
+  if (!p) return;
+  openModal('promesas', p.id, p.texto || '');
+}
+
+async function loadPromesas() {
+  const container = document.getElementById('list-promesas');
+  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+  const data = await api('GET', '/api/promesas');
+
+  if (!Array.isArray(data) || !data.length) {
+    window.promesasCache = [];
+    container.innerHTML = emptyState('🤍', 'No hay promesas escritas aún.<br>Solo promete lo que vas a cumplir.');
+    return;
+  }
+
+  window.promesasCache = data;
+
+  container.innerHTML = data.map((p, i) => {
+    const safeId = escAttr(p.id);
+    return `
+      <div class="razon-item">
+        <div class="razon-num">${String(i + 1).padStart(2, '0')}</div>
+        <div class="razon-texto">${esc(p.texto)}</div>
+        <div class="item-actions" style="margin-top:0;flex-shrink:0;">
+          <button class="btn btn-sm btn-edit" onclick="editarPromesaSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="deleteItem('promesas', '${safeId}')">Eliminar</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── CARTAS ─────────────────────────────────────────────────
+let cartasCache = [];
+let cartaVistaActual = null;
+
+async function loadCarta() {
+  const lista = document.getElementById('carta-lista');
+  const vista = document.getElementById('carta-vista');
+  const editor = document.getElementById('carta-editor');
+
+  if (vista) vista.style.display = 'none';
+  if (editor) editor.style.display = 'none';
+  if (lista) lista.style.display = 'block';
+  cartaVistaActual = null;
+
+  lista.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+
+  const data = await api('GET', '/api/carta');
+
+  if (!Array.isArray(data) || !data.length) {
+    cartasCache = [];
+    lista.innerHTML = emptyState('✉️', 'Aún no hay cartas.<br>Toca "+ Nueva carta" para escribir la primera.');
+    return;
+  }
+
+  cartasCache = data;
+  const soyAdmin = esAdmin();
+
+  lista.innerHTML = `<div class="items-grid">` + data.map(c => {
+    const safeId = escAttr(c.id);
+    return `
+      <div class="item-card" style="cursor:pointer;" onclick="abrirCarta('${safeId}')">
+        <div class="item-header">
+          <div class="item-title">${esc(c.titulo || 'Sin título')}</div>
+          ${c.fecha ? `<span style="font-size:0.78rem;color:var(--text-muted);">${formatFecha(c.fecha)}</span>` : ''}
+        </div>
+        <div class="item-desc">${esc((c.contenido || '').slice(0, 120))}${(c.contenido || '').length > 120 ? '...' : ''}</div>
+        <div class="item-actions" onclick="event.stopPropagation()">
+          <button class="btn btn-sm" onclick="abrirCarta('${safeId}')">Leer</button>
+          ${soyAdmin ? `<button class="btn btn-sm btn-edit" onclick="editarCarta('${safeId}')">Editar</button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('') + `</div>`;
+}
+
+function abrirCarta(id) {
+  const carta = cartasCache.find(c => String(c.id) === String(id));
+  if (!carta) return;
+
+  cartaVistaActual = carta;
+
+  document.getElementById('carta-vista-titulo').textContent = carta.titulo || 'Sin título';
+  document.getElementById('carta-vista-fecha').textContent = carta.fecha ? formatFecha(carta.fecha) : '';
+  document.getElementById('carta-vista-contenido').textContent = carta.contenido || '';
+
+  const btnEditar = document.getElementById('carta-btn-editar-vista');
+  if (btnEditar) {
+    btnEditar.style.display = esAdmin() ? 'inline-block' : 'none';
+  }
+
+  document.getElementById('carta-lista').style.display = 'none';
+  document.getElementById('carta-editor').style.display = 'none';
+  document.getElementById('carta-vista').style.display = 'block';
+}
+
+function cerrarVistaCarta() {
+  cartaVistaActual = null;
+  document.getElementById('carta-vista').style.display = 'none';
+  document.getElementById('carta-lista').style.display = 'block';
+}
+
+function pasarAEditorCarta() {
+  if (!cartaVistaActual) return;
+  editarCarta(cartaVistaActual.id);
+}
+
+function editarCarta(id) {
+  const carta = cartasCache.find(c => String(c.id) === String(id));
+  if (!carta) return;
+
+  document.getElementById('carta-editor-id').value = carta.id;
+  document.getElementById('carta-titulo-input').value = carta.titulo || '';
+  document.getElementById('carta-fecha-input').value = carta.fecha ? normalizarFecha(carta.fecha) : '';
+  document.getElementById('carta-contenido-input').value = carta.contenido || '';
+  document.getElementById('carta-btn-eliminar').style.display = 'inline-block';
+
+  document.getElementById('carta-lista').style.display = 'none';
+  document.getElementById('carta-vista').style.display = 'none';
+  document.getElementById('carta-editor').style.display = 'block';
+}
+
+function nuevaCarta() {
+  document.getElementById('carta-editor-id').value = '';
+  document.getElementById('carta-titulo-input').value = '';
+  document.getElementById('carta-fecha-input').value = new Date().toISOString().split('T')[0];
+  document.getElementById('carta-contenido-input').value = '';
+  document.getElementById('carta-btn-eliminar').style.display = 'none';
+
+  document.getElementById('carta-lista').style.display = 'none';
+  document.getElementById('carta-vista').style.display = 'none';
+  document.getElementById('carta-editor').style.display = 'block';
+}
+
+function cerrarEditorCarta() {
+  document.getElementById('carta-editor').style.display = 'none';
+  document.getElementById('carta-vista').style.display = 'none';
+  document.getElementById('carta-lista').style.display = 'block';
+}
+
+async function guardarCarta() {
+  const id = document.getElementById('carta-editor-id').value;
+  const titulo = document.getElementById('carta-titulo-input').value.trim();
+  const fecha = document.getElementById('carta-fecha-input').value || null;
+  const contenido = document.getElementById('carta-contenido-input').value;
+
+  if (!contenido.trim()) return toast('La carta no puede estar vacía.');
+
+  if (id) {
+    const res = await api('PUT', `/api/carta/${encodeURIComponent(id)}`, { titulo: titulo || 'Sin título', fecha, contenido });
+    if (res?.error) return toast(res.error);
+  } else {
+    const res = await api('POST', '/api/carta', { titulo: titulo || 'Sin título', fecha, contenido });
+    if (res?.error) return toast(res.error);
+  }
+
+  toast('Carta guardada ♡');
+  loadCarta();
+}
+
+async function eliminarCarta() {
+  const id = document.getElementById('carta-editor-id').value;
+  if (!id) return;
+  if (!confirm('¿Borrar esta carta?')) return;
+
+  const res = await api('DELETE', `/api/carta/${encodeURIComponent(id)}`);
+  if (res?.error) return toast(res.error);
+  toast('Carta borrada.');
+  loadCarta();
+}
+
+// ── CAJITA ESPECIAL ────────────────────────────────────────
+window.cajitaCache = [];
+
+function editarCajitaSeguro(id) {
+  const item = window.cajitaCache.find(c => String(c.id) === String(id));
+  if (!item) return;
+  openModal('cajita', item.id, item.titulo || '', item.enlace || '', item.descripcion || '', item.tipo || 'detalle');
+}
+
+async function loadCajita() {
+  const container = document.getElementById('list-cajita');
+  if (!container) return;
+
+  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+  const data = await api('GET', '/api/cajita');
+
+  if (!Array.isArray(data) || !data.length) {
+    window.cajitaCache = [];
+    container.innerHTML = emptyState('🎁', 'La cajita está vacía.<br>Aquí van tus cartas, juegos y detalles especiales.');
+    return;
+  }
+
+  window.cajitaCache = data;
+
+  const iconos = {
+    carta: '💌',
+    juego: '🎮',
+    proyecto: '🌌',
+    sorpresa: '✨',
+    detalle: '🎁'
+  };
+
+  container.innerHTML = data.map(item => {
+    const safeId = escAttr(item.id);
+    const validLink = item.enlace && /^https?:\/\//i.test(item.enlace) ? item.enlace : '';
+
+    return `
+      <div class="item-card cajita-card">
+        <div class="item-header">
+          <div class="item-title">
+            <span class="cajita-emoji">${iconos[item.tipo] || '🎁'}</span>
+            ${esc(item.titulo)}
+          </div>
+          <span class="badge badge-pending">${esc(item.tipo || 'detalle')}</span>
+        </div>
+
+        ${item.descripcion ? `<div class="item-desc">${esc(item.descripcion)}</div>` : ''}
+
+        <div class="item-actions">
+          ${validLink ? `<a class="btn-play" href="${escAttr(validLink)}" target="_blank" rel="noopener noreferrer">Abrir detalle ✨</a>` : ''}
+          <button class="btn btn-sm btn-edit" onclick="editarCajitaSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="deleteItem('cajita', '${safeId}')">Eliminar</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── MODAL CRUD ─────────────────────────────────────────────
+const modalConfig = {
+  recuerdos: {
+    titleNew: 'Nuevo recuerdo',
+    titleEdit: 'Editar recuerdo',
+    fields: [
+      { id: 'titulo', label: 'Título', type: 'text', placeholder: 'Ej: La primera vez que nos quedamos hablando...' },
+      { id: 'fecha', label: 'Fecha (opcional)', type: 'date' },
+      { id: 'imagen', label: 'URL de imagen (opcional)', type: 'url', placeholder: 'https://...' },
+      { id: 'enlace', label: 'Enlace opcional (video, drive, carta)', type: 'url', placeholder: 'https://...' },
+      { id: 'descripcion', label: 'Descripción', type: 'textarea', placeholder: 'Cuenta ese momento...' }
+    ]
+  },
+  citas: {
+    titleNew: 'Nuevo plan',
+    titleEdit: 'Editar plan',
+    fields: [
+      { id: 'titulo', label: '¿Qué hacemos?', type: 'text', placeholder: 'Ej: Ver una película en silencio...' },
+      { id: 'fecha', label: 'Fecha (opcional)', type: 'date' },
+      { id: 'descripcion', label: 'Detalles', type: 'textarea', placeholder: 'Cualquier detalle...' },
+      { id: 'estado', label: 'Estado', type: 'select', options: ['pendiente', 'cumplida', 'cancelada'] }
+    ]
+  },
+  playlist: {
+    titleNew: 'Agregar canción',
+    titleEdit: 'Editar canción',
+    fields: [
+      { id: 'titulo', label: 'Canción', type: 'text', placeholder: 'Nombre de la canción' },
+      { id: 'artista', label: 'Artista', type: 'text', placeholder: 'Nombre del artista' },
+      { id: 'enlace', label: 'Enlace (Spotify / YouTube)', type: 'url', placeholder: 'https://...' },
+      { id: 'frase', label: '¿Por qué esta canción?', type: 'text', placeholder: 'Una frase corta...' }
+    ]
+  },
+  razones: {
+    titleNew: 'Nueva razón',
+    titleEdit: 'Editar razón',
+    fields: [
+      { id: 'texto', label: 'Razón', type: 'textarea', placeholder: 'Escribe aquí sin prisa...' }
+    ]
+  },
+  promesas: {
+    titleNew: 'Nueva promesa',
+    titleEdit: 'Editar promesa',
+    fields: [
+      { id: 'texto', label: 'Promesa', type: 'textarea', placeholder: 'Algo que de verdad quieras cumplir...' }
+    ]
+  },
+  cajita: {
+    titleNew: 'Agregar detalle especial',
+    titleEdit: 'Editar detalle especial',
+    fields: [
+      { id: 'titulo', label: 'Título', type: 'text', placeholder: 'Ej: Carta digital / Mini juego / Nuestra página' },
+      { id: 'tipo', label: 'Tipo', type: 'select', options: ['carta', 'juego', 'proyecto', 'sorpresa', 'detalle'] },
+      { id: 'enlace', label: 'Link (Netlify, Vercel, Drive, etc.)', type: 'url', placeholder: 'https://...' },
+      { id: 'descripcion', label: 'Descripción', type: 'textarea', placeholder: '¿Qué es o qué significado tiene?' }
+    ]
+  }
 };
 
-const ESTADOS_DENUNCIA = {
-  pendiente: 'Pendiente de revisión',
-  en_revision: 'En revisión',
-  resuelta: 'Resuelta',
-  descartada: 'Descartada'
-};
+function openModal(type, editId, ...args) {
+  state.modalType = type;
+  state.modalEditId = editId || null;
 
-async function abrirModalDenuncia() {
-  $('den-categoria').value = '';
-  $('den-fecha').value = '';
-  $('den-fecha').max = hoyLocalISO();
-  $('den-descripcion').value = '';
-  $('den-contador').textContent = '0 / 3000';
-  $('den-pareja').checked = false;
-  $('den-error').textContent = '';
-  $('den-pareja-wrap').style.display = state.currentUser && state.currentUser.pareja_id ? 'flex' : 'none';
-  $('modal-denuncia').classList.add('open');
+  const cfg = modalConfig[type];
+  document.getElementById('modal-crud-title').textContent = editId ? cfg.titleEdit : cfg.titleNew;
+
+  const vals = {};
+  if (type === 'recuerdos' && editId) [vals.titulo, vals.fecha, vals.descripcion, vals.imagen, vals.enlace] = args;
+  if (type === 'citas' && editId) [vals.titulo, vals.fecha, vals.descripcion, vals.estado] = args;
+  if (type === 'playlist' && editId) [vals.titulo, vals.artista, vals.enlace, vals.frase] = args;
+  if (type === 'razones' && editId) [vals.texto] = args;
+  if (type === 'promesas' && editId) [vals.texto] = args;
+  if (type === 'cajita' && editId) [vals.titulo, vals.enlace, vals.descripcion, vals.tipo] = args;
+
+  const form = document.getElementById('modal-crud-form');
+  form.innerHTML = cfg.fields.map(f => {
+    let rawVal = vals[f.id] || '';
+    if (f.type === 'date' && rawVal) rawVal = normalizarFecha(rawVal);
+
+    if (f.type === 'textarea') {
+      return `<label>${esc(f.label)}</label><textarea id="f-${escAttr(f.id)}" placeholder="${escAttr(f.placeholder || '')}">${esc(rawVal)}</textarea>`;
+    }
+    if (f.type === 'select') {
+      const opts = f.options.map(o => `<option value="${escAttr(o)}" ${rawVal === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
+      return `<label>${esc(f.label)}</label><select id="f-${escAttr(f.id)}">${opts}</select>`;
+    }
+    return `<label>${esc(f.label)}</label><input type="${escAttr(f.type)}" id="f-${escAttr(f.id)}" value="${escAttr(rawVal)}" placeholder="${escAttr(f.placeholder || '')}"/>`;
+  }).join('');
+
+  document.getElementById('modal-crud').classList.add('open');
+}
+
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (modal) modal.classList.remove('open');
+}
+
+async function saveModal() {
+  const type = state.modalType;
+  const editId = state.modalEditId;
+  const cfg = modalConfig[type];
+  const body = {};
+
+  for (const f of cfg.fields) {
+    const el = document.getElementById('f-' + f.id);
+    if (el) body[f.id] = el.value.trim();
+  }
+
+  const requiredField = cfg.fields[0].id;
+  if (!body[requiredField]) {
+    toast('Por favor completa el campo principal.');
+    return;
+  }
+
+  let res;
+  if (editId) {
+    res = await api('PUT', `/api/${type}/${encodeURIComponent(editId)}`, body);
+  } else {
+    res = await api('POST', `/api/${type}`, body);
+  }
+
+  if (res && res.error) {
+    toast(res.error);
+    return;
+  }
+
+  closeModal('modal-crud');
+  toast(editId ? '✓ Actualizado' : '✓ Guardado');
+
+  const loaders = {
+    recuerdos: loadRecuerdos,
+    citas: loadCitas,
+    playlist: loadPlaylist,
+    razones: loadRazones,
+    promesas: loadPromesas,
+    cajita: loadCajita
+  };
+
+  if (loaders[type]) loaders[type]();
+}
+
+async function deleteItem(type, id) {
+  if (!confirm('¿Eliminar este elemento?')) return;
+  const res = await api('DELETE', `/api/${type}/${encodeURIComponent(id)}`);
+  if (res && res.error) {
+    toast(res.error);
+    return;
+  }
+  toast('Eliminado.');
+  const loaders = {
+    recuerdos: loadRecuerdos,
+    citas: loadCitas,
+    playlist: loadPlaylist,
+    razones: loadRazones,
+    promesas: loadPromesas,
+    cajita: loadCajita
+  };
+  if (loaders[type]) loaders[type]();
+}
+
+// ── PERFIL / MI CUENTA ─────────────────────────────────────
+function abrirModalPerfil() {
+  if (!state.currentUser) return;
+
+  const codigoEl = document.getElementById('perfil-codigo-pareja');
+  if (codigoEl) {
+    codigoEl.textContent = state.currentUser.codigo_pareja || '—';
+  }
+
+  const seccionVincular = document.getElementById('perfil-seccion-vincular');
+  if (seccionVincular) {
+    if (state.currentUser.pareja_id) {
+      seccionVincular.style.display = 'none';
+    } else {
+      seccionVincular.style.display = 'block';
+      const inputCod = document.getElementById('perfil-input-codigo');
+      const msgEl = document.getElementById('perfil-vincular-message');
+      if (inputCod) inputCod.value = '';
+      if (msgEl) msgEl.textContent = '';
+    }
+  }
+
+  document.getElementById('perfil-display-name').value = state.currentUser.display_name || '';
+  document.getElementById('perfil-usuario').value = state.currentUser.usuario || '';
+  document.getElementById('perfil-contrasena-actual').value = '';
+  document.getElementById('perfil-nueva-contrasena').value = '';
+  document.getElementById('perfil-color').value = state.currentUser.color || '#22d3ee';
+
+  const fechaRelEl = document.getElementById('perfil-fecha-relacion');
+  if (fechaRelEl) {
+    fechaRelEl.value = state.currentUser.fecha_relacion
+      ? normalizarFecha(state.currentUser.fecha_relacion)
+      : '2025-11-28';
+  }
+
+  document.getElementById('modal-perfil').classList.add('open');
+}
+
+async function vincularDesdePerfil() {
+  const inputCod = document.getElementById('perfil-input-codigo');
+  const msgEl = document.getElementById('perfil-vincular-message');
+
+  if (!inputCod || !state.currentUser) return;
+
+  const codigo = inputCod.value.trim().toUpperCase();
+
+  if (!codigo || codigo.length !== 6) {
+    if (msgEl) {
+      msgEl.style.color = '#f87171';
+      msgEl.textContent = 'El código debe tener 6 caracteres.';
+    }
+    return;
+  }
+
+  if (msgEl) {
+    msgEl.style.color = '#aaa';
+    msgEl.textContent = 'Vinculando...';
+  }
+
+  try {
+    const data = await api('POST', '/api/auth/vincular', {
+      usuario_id: state.currentUser.id,
+      codigo_pareja: codigo
+    });
+
+    if (data && data.ok) {
+      state.currentUser.pareja_id = data.pareja_id || true;
+      try {
+        sessionStorage.setItem('siga_user', JSON.stringify(state.currentUser));
+      } catch (e) {}
+
+      if (msgEl) {
+        msgEl.style.color = '#4ade80';
+        msgEl.textContent = '✅ ¡Vinculados! Ahora comparten su espacio en SIGA.';
+      }
+
+      toast('¡Vinculados con éxito! 💕');
+
+      setTimeout(() => {
+        const seccion = document.getElementById('perfil-seccion-vincular');
+        if (seccion) seccion.style.display = 'none';
+      }, 1500);
+    } else {
+      if (msgEl) {
+        msgEl.style.color = '#f87171';
+        msgEl.textContent = (data && data.error) || 'Código incorrecto o ya está en uso.';
+      }
+    }
+  } catch (err) {
+    if (msgEl) {
+      msgEl.style.color = '#f87171';
+      msgEl.textContent = 'Error de conexión con el servidor.';
+    }
+  }
+}
+
+async function guardarPerfil() {
+  if (!state.currentUser) return;
+
+  const fechaRelEl = document.getElementById('perfil-fecha-relacion');
+
+  const body = {
+    display_name: document.getElementById('perfil-display-name').value.trim(),
+    usuario: document.getElementById('perfil-usuario').value.trim(),
+    contrasena_actual: document.getElementById('perfil-contrasena-actual').value,
+    nueva_contrasena: document.getElementById('perfil-nueva-contrasena').value,
+    color: document.getElementById('perfil-color').value,
+    fecha_relacion: fechaRelEl ? fechaRelEl.value : null
+  };
+
+  if (!body.display_name || !body.usuario) {
+    toast('Nombre visible y usuario son obligatorios.');
+    return;
+  }
+
+  const data = await api('PUT', '/api/auth/perfil', body);
+  if (data.error) {
+    toast(data.error);
+    return;
+  }
+
+  state.currentUser = data;
+
+  try {
+    sessionStorage.setItem('siga_user', JSON.stringify(data));
+  } catch (e) {}
+
+  actualizarUsuarioSidebar();
+  closeModal('modal-perfil');
+  toast('✓ Perfil actualizado');
+
+  if (state.currentPage === 'dashboard') {
+    loadDashboard();
+  }
+}
+
+// ── NUESTRO TIEMPO ─────────────────────────────────────────
+let selectedTiempoUser = null;
+let editingTiempoId = null;
+
+function seleccionarTiempoUser(u) {
+  selectedTiempoUser = u;
+  document.getElementById('tbtn-yo').classList.toggle('selected', u === 'yo');
+  document.getElementById('tbtn-ella').classList.toggle('selected', u === 'ella');
+}
+
+function initTiempoPage() {
+  if (state.tiempoUser) {
+    showTiempoPanel();
+  } else if (state.currentUser) {
+    state.tiempoUser = state.currentUser.usuario;
+    showTiempoPanel();
+  } else {
+    document.getElementById('tiempo-login-wrap').style.display = 'flex';
+    document.getElementById('tiempo-panel').classList.remove('active');
+  }
+}
+
+async function loginTiempo() {
+  if (!selectedTiempoUser) {
+    document.getElementById('t-login-error').textContent = 'Selecciona Yo o Ella.';
+    return;
+  }
+  const pass = document.getElementById('t-pass').value;
+  if (!pass) {
+    document.getElementById('t-login-error').textContent = 'Escribe la contraseña.';
+    return;
+  }
+  const data = await api('POST', '/api/tiempo/auth', { usuario: selectedTiempoUser, contrasena: pass });
+  if (data.ok) {
+    state.tiempoUser = data.usuario;
+    try { sessionStorage.setItem('siga_tiempo_user', data.usuario); } catch {}
+    document.getElementById('t-login-error').textContent = '';
+    document.getElementById('t-pass').value = '';
+    showTiempoPanel();
+  } else {
+    document.getElementById('t-login-error').textContent = data.error || 'Contraseña incorrecta.';
+  }
+}
+
+function logoutTiempo() {
+  state.tiempoUser = null;
+  try { sessionStorage.removeItem('siga_tiempo_user'); } catch {}
+  selectedTiempoUser = null;
+  document.getElementById('tiempo-panel').classList.remove('active');
+  document.getElementById('tiempo-login-wrap').style.display = 'flex';
+}
+
+function showTiempoPanel() {
+  document.getElementById('tiempo-login-wrap').style.display = 'none';
+  document.getElementById('tiempo-panel').classList.add('active');
+  const nombre = state.currentUser?.display_name || (state.tiempoUser === 'yo' ? 'Yo' : state.tiempoUser === 'ella' ? 'Ella' : state.tiempoUser);
+  document.getElementById('tiempo-badge-nombre').textContent = nombre;
+  switchTiempoTab('mis');
+}
+
+function switchTiempoTab(tab) {
+  document.getElementById('ttab-mis').classList.toggle('active', tab === 'mis');
+  document.getElementById('ttab-coin').classList.toggle('active', tab === 'coincidencias');
+  document.getElementById('tcontent-mis').classList.toggle('active', tab === 'mis');
+  document.getElementById('tcontent-coin').classList.toggle('active', tab === 'coincidencias');
+  if (tab === 'mis') loadDisponibilidades();
+  if (tab === 'coincidencias') loadCoincidencias();
+}
+
+window.disponibilidadesCache = [];
+
+function editarDisponibilidadSeguro(id) {
+  const d = window.disponibilidadesCache.find(item => String(item.id) === String(id));
+  if (!d) return;
+  const fechaEditar = normalizarFecha(d.fecha);
+  editarDisponibilidad(d.id, fechaEditar, d.hora_inicio, d.hora_fin, d.lugar || '', d.mensaje || '');
+}
+
+async function loadDisponibilidades() {
+  const container = document.getElementById('list-disponibilidades');
+  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+  const data = await api('GET', '/api/tiempo/disponibilidad');
+
+  if (!Array.isArray(data) || !data.length) {
+    window.disponibilidadesCache = [];
+    container.innerHTML = `
+      <div class="tiempo-empty">
+        <div class="tiempo-empty-icon">🕐</div>
+        <div class="tiempo-empty-text">No tienes horarios cargados todavía.<br>Toca "+ Disponibilidad" para poner cuándo estás libre.</div>
+      </div>`;
+    return;
+  }
+
+  window.disponibilidadesCache = data;
+  const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  container.innerHTML = data.map(d => {
+    const safeId = escAttr(d.id);
+    const fechaEditar = normalizarFecha(d.fecha);
+    const partes = fechaEditar.split('-');
+    const dia = partes[2] ? parseInt(partes[2], 10) : '';
+    const mes = partes[1] ? (meses[parseInt(partes[1], 10) - 1] || '') : '';
+    return `
+      <div class="disp-item">
+        <div class="disp-fecha-block">
+          <div class="disp-fecha-dia">${dia}</div>
+          <div class="disp-fecha-mes">${mes}</div>
+        </div>
+        <div class="disp-info">
+          <div class="disp-horas">${formatHora(d.hora_inicio)} — ${formatHora(d.hora_fin)}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">${formatFechaLarga(d.fecha)}</div>
+          ${d.lugar ? `<div style="font-size:0.8rem;color:var(--accent-blue);margin-top:3px;">📍 ${esc(d.lugar)}</div>` : ''}
+          ${d.mensaje ? `<div class="disp-msg">"${esc(d.mensaje)}"</div>` : ''}
+        </div>
+        <div class="disp-actions">
+          <button class="btn btn-sm btn-edit" onclick="editarDisponibilidadSeguro('${safeId}')">Editar</button>
+          <button class="btn btn-sm btn-delete" onclick="eliminarDisponibilidad('${safeId}')">Eliminar</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function loadCoincidencias() {
+  const container = document.getElementById('list-coincidencias');
+  container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Calculando coincidencias...</div>';
+  const data = await api('GET', '/api/tiempo/coincidencias');
+
+  if (!Array.isArray(data) || !data.length) {
+    container.innerHTML = `
+      <div class="tiempo-empty">
+        <div class="tiempo-empty-icon">✨</div>
+        <div class="tiempo-empty-text">Todavía no hay suficientes datos.<br>Cuando ambos carguen sus horarios, aquí aparecerán los momentos en que pueden verse.</div>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = data.map(c => {
+    const cId = escAttr(c.id || c.fecha);
+    if (c.coincide) {
+      return `
+        <div class="coincidencia-card match">
+          <div class="coincidencia-header">
+            <span>✨</span>
+            <div class="coincidencia-fecha">${formatFechaLarga(c.fecha)}</div>
+          </div>
+          <div class="coincidencia-resultado found">¡Hay un momento disponible!</div>
+          <div class="coincidencia-horario">🕐 ${formatHora(c.hora_inicio)} — ${formatHora(c.hora_fin)}</div>
+          ${c.lugar ? `<div style="font-size:0.82rem;color:var(--accent-blue);margin-top:6px;">📍 ${esc(c.lugar)}</div>` : ''}
+          <div style="margin-top:12px;">
+            <button class="btn btn-sm" onclick="usarComoPlan('${escAttr(normalizarFecha(c.fecha))}', '${escAttr(formatHora(c.hora_inicio))}', '${escAttr(formatHora(c.hora_fin))}', '${escAttr(c.lugar || '')}')">+ Usar como plan</button>
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="coincidencia-card no-match">
+        <div class="coincidencia-header">
+          <span style="opacity:0.4;">·</span>
+          <div class="coincidencia-fecha" style="color:var(--text-muted);">${formatFechaLarga(c.fecha)}</div>
+        </div>
+        <div class="coincidencia-resultado not-found">No hubo coincidencia en este día</div>
+      </div>`;
+  }).join('');
+}
+
+function openModalTiempo() {
+  editingTiempoId = null;
+  document.getElementById('modal-tiempo-title').textContent = 'Agregar disponibilidad';
+  document.getElementById('t-fecha').value = '';
+  document.getElementById('t-inicio').value = '';
+  document.getElementById('t-fin').value = '';
+  document.getElementById('t-lugar').value = '';
+  document.getElementById('t-mensaje').value = '';
+  document.getElementById('modal-tiempo').classList.add('open');
+}
+
+function editarDisponibilidad(id, fecha, inicio, fin, lugar, mensaje) {
+  editingTiempoId = id;
+  document.getElementById('modal-tiempo-title').textContent = 'Editar disponibilidad';
+  document.getElementById('t-fecha').value = normalizarFecha(fecha);
+  document.getElementById('t-inicio').value = formatHora(inicio);
+  document.getElementById('t-fin').value = formatHora(fin);
+  document.getElementById('t-lugar').value = lugar || '';
+  document.getElementById('t-mensaje').value = mensaje || '';
+  document.getElementById('modal-tiempo').classList.add('open');
+}
+
+async function guardarDisponibilidad() {
+  const fecha = document.getElementById('t-fecha').value;
+  const hora_inicio = document.getElementById('t-inicio').value;
+  const hora_fin = document.getElementById('t-fin').value;
+  const lugar = document.getElementById('t-lugar').value.trim();
+  const mensaje = document.getElementById('t-mensaje').value.trim();
+
+  if (!fecha || !hora_inicio || !hora_fin) return toast('Completa fecha y horas.');
+  if (hora_fin <= hora_inicio) return toast('La hora fin debe ser mayor a la hora inicio.');
+
+  let res;
+  if (editingTiempoId) {
+    res = await api('PUT', `/api/tiempo/disponibilidad/${encodeURIComponent(editingTiempoId)}`, { fecha, hora_inicio, hora_fin, lugar, mensaje });
+  } else {
+    res = await api('POST', '/api/tiempo/disponibilidad', { fecha, hora_inicio, hora_fin, lugar, mensaje });
+  }
+
+  if (res && res.error) return toast(res.error);
+
+  closeModal('modal-tiempo');
+  toast('✓ Disponibilidad guardada');
+
+  if (res && res.coincide) {
+    playMatchChime();
+    showMatchToast(res);
+  }
+
+  loadDisponibilidades();
+  loadDashboardMatchAlert();
+}
+
+function playMatchChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + i * 0.11;
+      const end = start + 0.35;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.08, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(end);
+    });
+  } catch (e) {}
+}
+
+function showMatchToast(match) {
+  const existing = document.querySelector('.match-toast');
+  if (existing) existing.remove();
+
+  const el = document.createElement('div');
+  el.className = 'match-toast';
+  el.innerHTML = `
+    <div class="match-toast-icon">💜</div>
+    <div>
+      <div class="match-toast-title">¡IT'S A MATCH!</div>
+      <div class="match-toast-text">${formatFechaLarga(match.fecha)} · ${formatHora(match.hora_inicio)} — ${formatHora(match.hora_fin)}</div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 400);
+  }, 5500);
+}
+
+async function loadDashboardMatchAlert() {
+  const box = document.getElementById('dashboard-match-alert');
+  if (!box) return;
+
+  try {
+    const data = await api('GET', '/api/tiempo/coincidencias');
+    if (!Array.isArray(data) || !data.length) {
+      box.innerHTML = '';
+      return;
+    }
+
+    const matches = data.filter(c => c.coincide);
+    if (!matches.length) {
+      box.innerHTML = `
+        <div class="dashboard-match-card sin-match">
+          <div class="dashboard-match-icon">🕐</div>
+          <div>
+            <div class="dashboard-match-title">Sin coincidencias todavía</div>
+            <div class="dashboard-match-text">Cuando ambos carguen horarios que crucen, aparecerá aquí.</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const m = matches[0];
+    box.innerHTML = `
+      <div class="dashboard-match-card hay-match">
+        <div class="dashboard-match-icon">💜</div>
+        <div>
+          <div class="dashboard-match-title">¡IT'S A MATCH!</div>
+          <div class="dashboard-match-text">
+            Coinciden el <strong>${formatFechaLarga(m.fecha)}</strong>
+            de <strong>${formatHora(m.hora_inicio)} a ${formatHora(m.hora_fin)}</strong>
+            ${matches.length > 1 ? ` <span>(+${matches.length - 1} más)</span>` : ''}
+          </div>
+        </div>
+        <button class="btn-ver-match" onclick="navigateTo('tiempo'); switchTiempoTab('coincidencias');">Ver match</button>
+      </div>
+    `;
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function usarComoPlan(fecha, inicio, fin, lugar) {
+  await api('POST', '/api/citas', {
+    titulo: `Vern@s (${inicio} - ${fin})`,
+    fecha,
+    descripcion: lugar ? `Lugar sugerido: ${lugar}` : 'Coincidencia de horario desde ¿Nos vemos?',
+    estado: 'pendiente'
+  });
+  toast('Agregado a nuestros planes ♡');
+}
+
+async function eliminarDisponibilidad(id) {
+  if (!confirm('¿Eliminar esta disponibilidad?')) return;
+  await api('DELETE', `/api/tiempo/disponibilidad/${encodeURIComponent(id)}`);
+  toast('Eliminado.');
+  loadDisponibilidades();
+}
+
+// ── MODO AVIÓN ─────────────────────────────────────────────
+async function loadCalma() {
+  const box = document.getElementById('calma-activa-box');
+  if (!box) return;
+
+  box.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
+
+  try {
+    const data = await api('GET', '/api/calma/activa');
+
+    if (data && data.error) {
+      box.innerHTML = `<div class="modo-avion-card"><p>${esc(data.error)}</p></div>`;
+      return;
+    }
+
+    const miId = state.currentUser?.id;
+    const activa = data?.activa || null;
+    const miaActiva = activa && String(activa.usuario_id) === String(miId);
+    const otraActiva = activa && String(activa.usuario_id) !== String(miId);
+
+    const estadoTexto = miaActiva
+      ? {
+          clase: 'activo',
+          titulo: 'Modo avión encendido',
+          texto: 'Ya dejaste la señal: no estoy disponible por ahora.'
+        }
+      : otraActiva
+      ? {
+          clase: 'activo',
+          titulo: 'Modo avión activo',
+          texto: `${activa.display_name || activa.usuario || 'La otra persona'} dejó la señal de que no está disponible por ahora.`
+        }
+      : {
+          clase: 'tranquilo',
+          titulo: 'Modo avión apagado',
+          texto: 'Todo normal. Nadie activó la señal de no disponible.'
+        };
+
+    box.innerHTML = `
+      <div class="modo-avion-card ${activa ? 'activo' : ''}">
+        <div class="modo-avion-icon">✈️</div>
+        <h2>${miaActiva ? 'Modo avión activado' : otraActiva ? 'Modo avión activo' : 'Modo avión'}</h2>
+        <p>
+          ${miaActiva
+            ? 'Dejaste aviso de que ahora no estás disponible. Cuando vuelvas a estar listo, tócalo para apagarlo.'
+            : otraActiva
+            ? 'La otra persona activó el modo avión para avisar que no está disponible por ahora. Puedes dejarlo así hasta que vuelva.'
+            : 'Tócalo si quieres avisar que ahora no estás disponible, sin dar explicaciones.'}
+        </p>
+
+        <div class="modo-avion-status ${estadoTexto.clase}">
+          <strong>${esc(estadoTexto.titulo)}</strong>
+          <span>${esc(estadoTexto.texto)}</span>
+        </div>
+
+        ${miaActiva ? `
+          <button class="btn-primary modo-avion-main-btn" onclick="desactivarModoAvion()">
+            Apagar modo avión
+          </button>
+        ` : otraActiva ? `
+          <div class="calma-readonly" style="margin-top:16px;">
+            Solo ${esc(activa.display_name || activa.usuario || 'quien lo activó')} puede apagar su modo avión.
+          </div>
+        ` : `
+          <button class="btn-primary modo-avion-main-btn" onclick="activarModoAvion()">
+            Activar modo avión ✈️
+          </button>
+        `}
+      </div>
+    `;
+  } catch (err) {
+    console.error('Error modo avión:', err);
+    box.innerHTML = '<div class="modo-avion-card"><p>No se pudo cargar el modo avión.</p></div>';
+  }
+}
+
+async function activarModoAvion() {
+  try {
+    const res = await api('POST', '/api/calma', {
+      titulo: 'Modo avión',
+      mensaje: 'No estoy disponible por ahora.',
+      dias: 1
+    });
+
+    if (res && res.error) {
+      toast(res.error);
+      return;
+    }
+
+    toast('Modo avión activado ✈️');
+    loadCalma();
+  } catch (err) {
+    console.error(err);
+    toast('No se pudo activar el modo avión.');
+  }
+}
+
+async function desactivarModoAvion() {
+  if (!confirm('¿Apagar el modo avión?')) return;
+
+  try {
+    const res = await api('PUT', '/api/calma/desactivar');
+    if (res && res.error) {
+      toast(res.error);
+      return;
+    }
+
+    toast('Modo avión apagado.');
+    loadCalma();
+  } catch (err) {
+    console.error(err);
+    toast('No se pudo apagar el modo avión.');
+  }
+}
+
+// ── EMPTY STATE ────────────────────────────────────────────
+function emptyState(icon, text) {
+  return `
+    <div class="empty-state">
+      <div class="empty-state-icon">${icon}</div>
+      <div class="empty-state-text">${text}</div>
+    </div>`;
+}
+
+// ── DENUNCIA PROTOCOLAR ───────────────────────────────────────
+function abrirModalDenuncia() {
+  document.getElementById('den-categoria').value = '';
+  document.getElementById('den-fecha').value = '';
+  document.getElementById('den-descripcion').value = '';
+  document.getElementById('den-contador').textContent = '0 / 3000';
+  document.getElementById('den-pareja').checked = false;
+  document.getElementById('den-error').textContent = '';
+  const wrapPareja = document.getElementById('den-pareja-wrap');
+  if (wrapPareja) wrapPareja.style.display = state.currentUser?.pareja_id ? 'flex' : 'none';
+  document.getElementById('modal-denuncia').classList.add('open');
   cargarMisDenuncias();
 }
 
 async function cargarMisDenuncias() {
-  const box = $('den-mias');
+  const box = document.getElementById('den-mias');
   if (!box) return;
-  box.innerHTML = '';
   try {
     const data = await api('GET', '/api/denuncias/mias');
-    const items = (data && data.items) || [];
-    if (!items.length) return;
+    const lista = (data && data.denuncias) || [];
+    if (!lista.length) {
+      box.innerHTML = '';
+      return;
+    }
+    const labels = {
+      pendiente: 'Pendiente',
+      en_revision: 'En revisión',
+      resuelta: 'Resuelta',
+      descartada: 'Descartada'
+    };
     box.innerHTML = `
-      <div class="den-mias-title">Mis denuncias anteriores</div>
-      ${items.map(d => `
+      <div class="den-mias-title">Tus denuncias enviadas</div>
+      ${lista.map(d => `
         <div class="den-mia">
-          <div><strong>${esc(CATEGORIAS_DENUNCIA[d.categoria] || d.categoria)}</strong> · <span class="den-estado den-${esc(d.estado)}">${esc(ESTADOS_DENUNCIA[d.estado] || d.estado)}</span></div>
-          <small>${formatDate(d.creado_en)}</small>
-          ${d.respuesta_admin ? `<p>Respuesta: ${esc(d.respuesta_admin)}</p>` : ''}
+          <div><strong>${esc(d.categoria.replace(/_/g, ' '))}</strong> · <span class="den-estado den-${escAttr(d.estado)}">${labels[d.estado] || d.estado}</span></div>
+          <p>${esc(d.descripcion)}</p>
+          ${d.respuesta_admin ? `<small>Respuesta: ${esc(d.respuesta_admin)}</small>` : ''}
         </div>
       `).join('')}
     `;
-  } catch {}
+  } catch (err) {
+    console.warn('No se pudieron cargar denuncias propias:', err);
+  }
 }
 
 async function enviarDenuncia() {
-  const categoria = $('den-categoria').value;
-  const descripcion = $('den-descripcion').value.trim();
-  const fecha = $('den-fecha').value;
-  const errEl = $('den-error');
+  const categoria = document.getElementById('den-categoria').value;
+  const fecha = document.getElementById('den-fecha').value || null;
+  const descripcion = document.getElementById('den-descripcion').value.trim();
+  const sobrePareja = document.getElementById('den-pareja').checked;
+  const errEl = document.getElementById('den-error');
+  const btn = document.getElementById('den-btn');
   errEl.textContent = '';
 
-  const error =
-    (!categoria ? 'Selecciona una categoría.' : '') ||
-    (descripcion.length < 20 ? 'Describe los hechos con al menos 20 caracteres.' : '') ||
-    errorLongitud(descripcion, 'La descripción', 0, 3000) ||
-    (fechaEsFutura(fecha) ? 'La fecha del incidente no puede estar en el futuro.' : '');
-  if (error) { errEl.textContent = error; return; }
+  if (!categoria) {
+    errEl.textContent = 'Selecciona una categoría.';
+    return;
+  }
+  if (descripcion.length < 20) {
+    errEl.textContent = 'Describe lo ocurrido con al menos 20 caracteres.';
+    return;
+  }
 
-  if (!confirm('¿Enviar esta denuncia al administrador?')) return;
-
-  const btn = $('den-btn');
   btn.disabled = true;
   try {
     const data = await api('POST', '/api/denuncias', {
       categoria,
       descripcion,
-      fecha_incidente: fecha || null,
-      denunciar_pareja: $('den-pareja').checked
+      fecha_incidente: fecha,
+      denunciar_a_pareja: sobrePareja
     });
-    if (!data || !data.ok) {
-      errEl.textContent = (data && data.error) || 'No se pudo enviar la denuncia.';
+    if (!data || data.error) {
+      errEl.textContent = (data && data.error) || 'No se pudo registrar la denuncia.';
       return;
     }
-    toast(data.mensaje || 'Denuncia enviada.');
-    $('den-descripcion').value = '';
-    $('den-categoria').value = '';
-    $('den-contador').textContent = '0 / 3000';
+    toast('Denuncia registrada de forma confidencial.');
+    document.getElementById('den-categoria').value = '';
+    document.getElementById('den-descripcion').value = '';
+    document.getElementById('den-contador').textContent = '0 / 3000';
     cargarMisDenuncias();
-  } catch {
-    errEl.textContent = 'Error de conexión.';
+  } catch (err) {
+    errEl.textContent = 'Error de conexión con el servidor.';
   } finally {
     btn.disabled = false;
   }
@@ -2327,10 +2024,57 @@ window.abrirModalDenuncia = abrirModalDenuncia;
 window.enviarDenuncia = enviarDenuncia;
 
 document.addEventListener('DOMContentLoaded', () => {
-  const txt = $('den-descripcion');
-  if (txt) txt.addEventListener('input', () => { $('den-contador').textContent = `${txt.value.length} / 3000`; });
-  ['modal-propuesta', 'modal-evidencia', 'modal-denuncia'].forEach(id => {
-    const m = $(id);
-    if (m) m.addEventListener('click', e => { if (e.target === m) closeModal(id); });
-  });
+  const txt = document.getElementById('den-descripcion');
+  const cnt = document.getElementById('den-contador');
+  if (txt && cnt) {
+    txt.addEventListener('input', () => {
+      cnt.textContent = `${txt.value.length} / 3000`;
+    });
+  }
 });
+
+// ── INICIO AUTOMÁTICO SI YA HAY SESIÓN ─────────────────────
+(async function initSession() {
+  aplicarEstadoSidebar();
+
+  try {
+    const saved = sessionStorage.getItem('siga_user');
+    if (saved) {
+      state.currentUser = JSON.parse(saved);
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('app').classList.add('visible');
+      actualizarUsuarioSidebar();
+      if (typeof window.initSigyWidget === 'function') window.initSigyWidget();
+      navigateTo('dashboard');
+      sincronizarProgresoRapido();
+    }
+
+    const me = await api('GET', '/api/auth/me');
+    if (me && !me.error && me.id) {
+      state.currentUser = me;
+      try { sessionStorage.setItem('siga_user', JSON.stringify(me)); } catch {}
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('app').classList.add('visible');
+      actualizarUsuarioSidebar();
+      if (typeof window.initSigyWidget === 'function') window.initSigyWidget();
+      if (!saved) {
+        navigateTo('dashboard');
+      }
+      sincronizarProgresoRapido();
+    }
+  } catch (e) {}
+})();
+
+// Exponer globales explícitamente
+window.toggleSidebarCollapse = toggleSidebarCollapse;
+window.aplicarEstadoSidebar = aplicarEstadoSidebar;
+window.toggleSidebar = toggleSidebar;
+window.closeSidebar = closeSidebar;
+window.navigateTo = navigateTo;
+window.editarRecuerdoSeguro = editarRecuerdoSeguro;
+window.editarCitaSeguro = editarCitaSeguro;
+window.editarPlaylistSeguro = editarPlaylistSeguro;
+window.editarRazonSeguro = editarRazonSeguro;
+window.editarPromesaSeguro = editarPromesaSeguro;
+window.editarCajitaSeguro = editarCajitaSeguro;
+window.editarDisponibilidadSeguro = editarDisponibilidadSeguro;
