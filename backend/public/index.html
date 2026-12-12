@@ -7,50 +7,49 @@
   <link rel="stylesheet" href="css/style.css?v=siga-v3"/>
   <link rel="stylesheet" href="css/sigy.css?v=sigy-14-rojo"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'> </text></svg>"/>
-  <style>
-    /* ======================================================
-       ICONOS SVG PERSONALIZADOS (SIGA)
-       ====================================================== */
-    :root {
-      --siga-icon-fill: rgba(196, 104, 116, 0.16);
-    }
+  
+<style>
+  .siga-icon-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: -0.18em;
+    margin-right: 5px;
+    line-height: 1;
+  }
 
-    .siga-icon-wrap {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      vertical-align: middle;
-      margin-right: 6px;
-    }
+  .siga-icon-wrap-lg {
+    margin-right: 0;
+    vertical-align: middle;
+  }
 
-    .siga-icon {
-      width: 18px;
-      height: 18px;
-      color: var(--text-secondary, #b8a3a8);
-      flex-shrink: 0;
-      transition: color 0.2s ease, transform 0.2s ease;
-    }
+  .siga-icon {
+    width: 18px;
+    height: 18px;
+    color: var(--text-secondary, #b8a3a8);
+    flex-shrink: 0;
+    transition: color 0.22s ease, transform 0.22s ease, filter 0.22s ease;
+  }
 
-    .siga-icon-lg {
-      width: 24px;
-      height: 24px;
-      color: var(--accent-coral, #d98a8c);
-    }
+  .siga-icon-lg {
+    width: 26px;
+    height: 26px;
+    color: var(--accent-coral, #d98a8c);
+    filter: drop-shadow(0 2px 8px rgba(196, 104, 116, 0.22));
+  }
 
-    .nav-item:hover .siga-icon,
-    .nav-item.active .siga-icon,
-    .stat-card:hover .siga-icon,
-    .misiones-dashboard-card .siga-icon {
-      color: var(--accent-coral, #d98a8c);
-      --siga-icon-fill: rgba(217, 138, 140, 0.26);
-    }
+  .nav-item:hover .siga-icon,
+  .nav-item.active .siga-icon,
+  .stat-card:hover .siga-icon,
+  .misiones-dashboard-card .siga-icon {
+    color: var(--accent-coral, #d98a8c);
+  }
 
-    .nav-item.active .siga-icon {
-      transform: scale(1.06);
-    }
-  </style>
-</head>
-<body>
+  .nav-item.active .siga-icon {
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 6px rgba(217, 138, 140, 0.35));
+  }
+</style>
 
 <!-- ── LOGIN ─────────────────────────────────── -->
 <div id="login-screen">
