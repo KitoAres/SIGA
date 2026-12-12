@@ -4,7 +4,7 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>SIGA</title>
-  <link rel="stylesheet" href="css/style.css?v=siga-v3"/>
+  <link rel="stylesheet" href="css/style.css?v=siga-v4"/>
   <link rel="stylesheet" href="css/sigy.css?v=sigy-14-rojo"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'> </text></svg>"/>
   
@@ -13,41 +13,83 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    vertical-align: -0.18em;
-    margin-right: 5px;
+    vertical-align: middle;
+    margin-right: 6px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
     line-height: 1;
   }
 
-  .siga-icon-wrap-lg {
+  .nav-icon .siga-icon-wrap,
+  .siga-icon-wrap-nav,
+  .siga-icon-wrap-lg,
+  .siga-icon-wrap-xl {
     margin-right: 0;
     vertical-align: middle;
   }
 
-  .siga-icon {
-    width: 18px;
-    height: 18px;
+  .siga-chibi-img {
+    width: 34px;
+    height: 34px;
+    object-fit: cover;
+    border-radius: 50%;
+    flex-shrink: 0;
+    transform: scale(1.36);
+    transition: transform 0.22s ease, filter 0.22s ease;
+  }
+
+  .siga-chibi-img.siga-icon-nav {
+    width: 34px;
+    height: 34px;
+  }
+
+  .siga-chibi-img.siga-icon-lg {
+    width: 64px;
+    height: 64px;
+    filter: drop-shadow(0 4px 12px rgba(196, 104, 116, 0.28));
+  }
+
+  .stat-icon .siga-chibi-img.siga-icon-lg,
+  .misiones-dashboard-icon .siga-chibi-img.siga-icon-lg {
+    width: 68px;
+    height: 68px;
+  }
+
+  .siga-chibi-img.siga-icon-xl {
+    width: 88px;
+    height: 88px;
+    filter: drop-shadow(0 6px 16px rgba(196, 104, 116, 0.34));
+  }
+
+  .siga-icon:not(.siga-chibi-img) {
+    width: 22px;
+    height: 22px;
     color: var(--text-secondary, #b8a3a8);
     flex-shrink: 0;
     transition: color 0.22s ease, transform 0.22s ease, filter 0.22s ease;
   }
 
-  .siga-icon-lg {
-    width: 26px;
-    height: 26px;
+  .siga-icon-lg:not(.siga-chibi-img) {
+    width: 28px;
+    height: 28px;
     color: var(--accent-coral, #d98a8c);
     filter: drop-shadow(0 2px 8px rgba(196, 104, 116, 0.22));
   }
 
-  .nav-item:hover .siga-icon,
-  .nav-item.active .siga-icon,
-  .stat-card:hover .siga-icon,
-  .misiones-dashboard-card .siga-icon {
-    color: var(--accent-coral, #d98a8c);
+  .nav-item:hover .siga-chibi-img,
+  .nav-item.active .siga-chibi-img,
+  .stat-card:hover .siga-chibi-img,
+  .misiones-dashboard-card:hover .siga-chibi-img {
+    transform: scale(1.44);
+    filter: drop-shadow(0 0 8px rgba(217, 138, 140, 0.42));
   }
 
-  .nav-item.active .siga-icon {
-    transform: scale(1.08);
-    filter: drop-shadow(0 0 6px rgba(217, 138, 140, 0.35));
+  .nav-item:hover .siga-icon:not(.siga-chibi-img),
+  .nav-item.active .siga-icon:not(.siga-chibi-img),
+  .stat-card:hover .siga-icon:not(.siga-chibi-img),
+  .misiones-dashboard-card .siga-icon:not(.siga-chibi-img) {
+    color: var(--accent-coral, #d98a8c);
   }
 </style>
 
@@ -1108,7 +1150,7 @@
 </div>
 
 <script src="js/app.js?v=siga-v3"></script>
-<script src="js/icons.js?v=siga-v1"></script>
+<script src="js/icons.js?v=siga-v2"></script>
 <script src="js/espacio.js?v=mi-espacio-1"></script>
 <script src="js/eventos.js?v=siga-v3"></script>
 <script src="js/admin.js?v=siga-v3"></script>
