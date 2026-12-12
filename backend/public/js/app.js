@@ -1,6 +1,6 @@
 /* ============================================================
-   SIGA — app.js (Versión Corregida con Barra Lateral Colapsable,
-   Escapado Seguro de Atributos, Bearer Token y Soporte de Perfil)
+   SIGA — app.js (Versión Corregida: Barra Lateral Colapsable,
+   Escapado Seguro, Bearer Token y Soporte Completo de Perfil)
    ============================================================ */
 
 'use strict';
@@ -16,25 +16,24 @@ const state = {
 
 const API_BASE = '';
 
-// ── ESCAPE HTML & ATRIBUTOS SEGURO ─────────────────────────
+// ── ESCAPE HTML Y ATRIBUTOS SEGURO ─────────────────────────
 function esc(str) {
   if (str === undefined || str === null) return '';
-  const mapa = {
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
-    "'": '''
-  };
-  return String(str).replace(/[&<>"']/g, (m) => mapa[m]);
+  return String(str)
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/\x22/g, '"')
+    .replace(/\x27/g, ''');
 }
 
 function escAttr(str) {
-  return String(str ?? '')
+  if (str === undefined || str === null) return '';
+  return String(str)
     .replace(/&/g, '&')
-    .replace(/"/g, '"')
-    .replace(/'/g, ''')
-    .replace(/`/g, '`')
+    .replace(/\x22/g, '"')
+    .replace(/\x27/g, ''')
+    .replace(/\x60/g, '`')
     .replace(/</g, '<')
     .replace(/>/g, '>');
 }
@@ -49,8 +48,8 @@ function getAuthToken() {
     const t = sessionStorage.getItem('siga_token') || localStorage.getItem('siga_token');
     if (t) return t;
     const saved = JSON.parse(sessionStorage.getItem('siga_user') || localStorage.getItem('siga_user') || 'null');
-    return saved?.token || saved?.accessToken || saved?.jwt || null;
-  } catch {
+    return (saved && (saved.token || saved.accessToken || saved.jwt)) || null;
+  } catch (e) {
     return null;
   }
 }
@@ -60,20 +59,20 @@ function setAuthToken(token) {
   try {
     sessionStorage.setItem('siga_token', token);
     localStorage.setItem('siga_token', token);
-  } catch {}
+  } catch (e) {}
 }
 
 function persistUserSession(userObj) {
   if (!userObj) return;
   const prevToken = getAuthToken();
   const token = userObj.token || userObj.accessToken || userObj.jwt || prevToken;
-  const finalUser = token ? { ...userObj, token } : { ...userObj };
+  const finalUser = token ? Object.assign({}, userObj, { token: token }) : Object.assign({}, userObj);
   state.currentUser = finalUser;
   if (token) setAuthToken(token);
   try {
     sessionStorage.setItem('siga_user', JSON.stringify(finalUser));
     localStorage.setItem('siga_user', JSON.stringify(finalUser));
-  } catch {}
+  } catch (e) {}
 }
 
 function clearAuthSession() {
@@ -85,7 +84,7 @@ function clearAuthSession() {
     sessionStorage.removeItem('siga_tiempo_user');
     localStorage.removeItem('siga_user');
     localStorage.removeItem('siga_token');
-  } catch {}
+  } catch (e) {}
 }
 
 // ── API HELPER ─────────────────────────────────────────────
@@ -95,14 +94,14 @@ async function api(method, path, body) {
   }
 
   const token = getAuthToken();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
-  };
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers.Authorization = 'Bearer ' + token;
+  }
 
   const opts = {
-    method,
-    headers,
+    method: method,
+    headers: headers,
     credentials: 'same-origin'
   };
   if (body !== undefined) opts.body = JSON.stringify(body);
@@ -154,9 +153,11 @@ function formatFecha(fechaStr) {
   if (!limpia) return 'Sin fecha';
   const partes = limpia.split('-');
   if (partes.length < 3) return limpia;
-  const [y, m, d] = partes;
+  const y = partes[0];
+  const m = partes[1];
+  const d = partes[2];
   const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  return `${parseInt(d, 10)} ${meses[parseInt(m, 10) - 1] || m} ${y}`;
+  return parseInt(d, 10) + ' ' + (meses[parseInt(m, 10) - 1] || m) + ' ' + y;
 }
 
 function formatFechaLarga(fechaStr) {
@@ -164,12 +165,14 @@ function formatFechaLarga(fechaStr) {
   if (!limpia) return '';
   const partes = limpia.split('-');
   if (partes.length < 3) return limpia;
-  const [y, m, d] = partes;
+  const y = partes[0];
+  const m = partes[1];
+  const d = partes[2];
   const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
     'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const fecha = new Date(parseInt(y, 10), parseInt(m, 10) - 1, parseInt(d, 10));
   const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  return `${dias[fecha.getDay()]} ${parseInt(d, 10)} de ${meses[parseInt(m, 10) - 1]} ${y}`;
+  return dias[fecha.getDay()] + ' ' + parseInt(d, 10) + ' de ' + (meses[parseInt(m, 10) - 1] || m) + ' ' + y;
 }
 
 function formatHora(horaStr) {
@@ -259,7 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function doLogout() {
   try {
     await api('POST', '/api/auth/logout');
-  } catch {}
+  } catch (e) {}
 
   if (typeof window.destroySigyWidget === 'function') {
     window.destroySigyWidget();
@@ -267,15 +270,20 @@ async function doLogout() {
 
   clearAuthSession();
 
-  document.getElementById('app').classList.remove('visible');
-  document.getElementById('login-screen').style.display = 'flex';
-  document.getElementById('login-pass').value = '';
-  document.getElementById('login-error').textContent = '';
+  const appEl = document.getElementById('app');
+  const loginEl = document.getElementById('login-screen');
+  const passEl = document.getElementById('login-pass');
+  const errEl = document.getElementById('login-error');
+
+  if (appEl) appEl.classList.remove('visible');
+  if (loginEl) loginEl.style.display = 'flex';
+  if (passEl) passEl.value = '';
+  if (errEl) errEl.textContent = '';
   document.body.classList.remove('siga-aniversario');
 }
 
 function esAdmin() {
-  return state.currentUser && state.currentUser.rol === 'admin';
+  return Boolean(state.currentUser && state.currentUser.rol === 'admin');
 }
 
 function actualizarRolAdminUI() {
@@ -296,22 +304,21 @@ function actualizarUsuarioSidebar() {
   const color = state.currentUser.color || '#22d3ee';
   const nombre = state.currentUser.display_name || state.currentUser.usuario || '—';
 
-  userEl.innerHTML = `
-    <span class="user-dot" style="background:${escAttr(color)};color:${escAttr(color)};"></span>
-    <span>${esc(nombre)}</span>
-  `;
+  userEl.innerHTML =
+    '<span class="user-dot" style="background:' + escAttr(color) + ';color:' + escAttr(color) + ';"></span>' +
+    '<span>' + esc(nombre) + '</span>';
 
   actualizarRolAdminUI();
 }
 
-// ── SIDEBAR & NAVEGACIÓN (COLAPSABLE EN ESCRITORIO + MÓVIL) ─
+// ── SIDEBAR Y NAVEGACIÓN ───────────────────────────────────
 const SIDEBAR_COLLAPSED_KEY = 'siga_sidebar_collapsed';
 
 function aplicarEstadoSidebar() {
   let colapsada = false;
   try {
     colapsada = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
-  } catch {}
+  } catch (e) {}
 
   document.body.classList.toggle('sidebar-collapsed', colapsada);
 
@@ -331,19 +338,23 @@ function toggleSidebarCollapse() {
 
   try {
     localStorage.setItem(SIDEBAR_COLLAPSED_KEY, seraColapsada ? '1' : '0');
-  } catch {}
+  } catch (e) {}
 
   aplicarEstadoSidebar();
 }
 
 function toggleSidebar() {
-  document.getElementById('sidebar')?.classList.toggle('open');
-  document.getElementById('sidebar-overlay')?.classList.toggle('open');
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('sidebar-overlay');
+  if (sb) sb.classList.toggle('open');
+  if (ov) ov.classList.toggle('open');
 }
 
 function closeSidebar() {
-  document.getElementById('sidebar')?.classList.remove('open');
-  document.getElementById('sidebar-overlay')?.classList.remove('open');
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('sidebar-overlay');
+  if (sb) sb.classList.remove('open');
+  if (ov) ov.classList.remove('open');
 }
 
 function forzarSeccion(page) {
@@ -419,7 +430,7 @@ function navigateTo(page) {
   if (loaders[page]) loaders[page]();
 }
 
-// ── DASHBOARD & SINCRONIZACIÓN DE PROGRESO ─────────────────
+// ── DASHBOARD Y SINCRONIZACIÓN DE PROGRESO ─────────────────
 const frasesDelDia = [
   'No hace falta correr: lo bonito también crece despacio.',
   'A veces cuidar a alguien es simplemente estar sin presionar.',
@@ -473,15 +484,15 @@ function normalizarDatosProgreso(raw) {
 
   return {
     puntos: pts,
-    completadas,
-    hoy,
+    completadas: completadas,
+    hoy: hoy,
     nivel: {
       nivel: lvl,
-      nombre,
-      emoji,
-      siguiente,
+      nombre: nombre,
+      emoji: emoji,
+      siguiente: siguiente,
       progreso: progresoPct,
-      faltan
+      faltan: faltan
     }
   };
 }
@@ -498,18 +509,18 @@ function pintarProgresoEnUI(data) {
   const detalleEl = document.getElementById('misiones-progreso-detalle');
 
   if (puntosEl) puntosEl.textContent = prog.puntos;
-  if (nombreEl) nombreEl.textContent = `${nivel.emoji} Nivel ${nivel.nivel} — ${nivel.nombre}`;
-  if (textoEl) textoEl.textContent = `${prog.completadas} misiones cumplidas · ${prog.hoy} hoy`;
-  if (barEl) barEl.style.width = `${nivel.progreso}%`;
+  if (nombreEl) nombreEl.textContent = nivel.emoji + ' Nivel ' + nivel.nivel + ' — ' + nivel.nombre;
+  if (textoEl) textoEl.textContent = prog.completadas + ' misiones cumplidas · ' + prog.hoy + ' hoy';
+  if (barEl) barEl.style.width = nivel.progreso + '%';
   if (detalleEl) {
     detalleEl.textContent = nivel.siguiente
-      ? `${prog.puntos} / ${nivel.siguiente} pts · faltan ${nivel.faltan}`
-      : `${prog.puntos} pts · nivel máximo simbólico`;
+      ? prog.puntos + ' / ' + nivel.siguiente + ' pts · faltan ' + nivel.faltan
+      : prog.puntos + ' pts · nivel máximo simbólico';
   }
 }
 
-async function sincronizarProgresoRapido(forzar = false) {
-  const uid = state.currentUser?.id || 'default';
+async function sincronizarProgresoRapido(forzar) {
+  const uid = (state.currentUser && state.currentUser.id) || 'default';
   const cacheKey = 'siga_progreso_' + uid;
 
   try {
@@ -531,7 +542,7 @@ async function sincronizarProgresoRapido(forzar = false) {
     }
   } catch (err) {
     if (typeof cargarProgresoMisiones === 'function') {
-      try { await cargarProgresoMisiones(); } catch {}
+      try { await cargarProgresoMisiones(); } catch (e) {}
     }
   }
 }
@@ -544,12 +555,17 @@ async function loadDashboard() {
     const data = await api('GET', '/api/dashboard/resumen');
     if (!data || data.error) return;
 
-    document.getElementById('stat-recuerdos').textContent = data.totalRecuerdos ?? data.recuerdos ?? 0;
-    document.getElementById('stat-citas').textContent = data.citasPendientes ?? data.citas ?? 0;
-    document.getElementById('stat-razones').textContent = data.totalRazones ?? data.razones ?? 0;
+    const elRec = document.getElementById('stat-recuerdos');
+    const elCit = document.getElementById('stat-citas');
+    const elRaz = document.getElementById('stat-razones');
+    const elDia = document.getElementById('stat-dias');
+
+    if (elRec) elRec.textContent = data.totalRecuerdos ?? data.recuerdos ?? 0;
+    if (elCit) elCit.textContent = data.citasPendientes ?? data.citas ?? 0;
+    if (elRaz) elRaz.textContent = data.totalRazones ?? data.razones ?? 0;
 
     let inicio = null;
-    const fechaUser = state.currentUser?.fecha_relacion ? normalizarFecha(state.currentUser.fecha_relacion) : null;
+    const fechaUser = (state.currentUser && state.currentUser.fecha_relacion) ? normalizarFecha(state.currentUser.fecha_relacion) : null;
     const fechaDash = data.fecha_relacion ? normalizarFecha(data.fecha_relacion) : null;
 
     if (fechaUser) {
@@ -562,22 +578,24 @@ async function loadDashboard() {
 
     const hoy = new Date();
     const dias = Math.max(0, Math.floor((hoy - inicio) / 86400000));
-    document.getElementById('stat-dias').textContent = dias;
+    if (elDia) elDia.textContent = dias;
 
     const hora = hoy.getHours();
     const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
-    const nombre = state.currentUser?.display_name ? `, ${state.currentUser.display_name}` : '';
+    const nombre = (state.currentUser && state.currentUser.display_name) ? ', ' + state.currentUser.display_name : '';
 
     const esAniversarioMes = (hoy.getDate() === inicio.getDate()) && (hoy >= inicio) && (dias > 0);
     const welcomeEl = document.getElementById('welcome-msg');
 
-    if (esAniversarioMes) {
-      document.body.classList.add('siga-aniversario');
-      const mesesCumplidos = Math.max(1, Math.round(dias / 30.4375));
-      welcomeEl.innerHTML = `<span style="color:var(--accent-pink); font-weight:700;">🎉 ¡Feliz Mes #${mesesCumplidos}${nombre}! 💕</span>`;
-    } else {
-      document.body.classList.remove('siga-aniversario');
-      welcomeEl.textContent = `${saludo}${nombre} ♡`;
+    if (welcomeEl) {
+      if (esAniversarioMes) {
+        document.body.classList.add('siga-aniversario');
+        const mesesCumplidos = Math.max(1, Math.round(dias / 30.4375));
+        welcomeEl.innerHTML = '<span style="color:var(--accent-pink); font-weight:700;">🎉 ¡Feliz Mes #' + mesesCumplidos + esc(nombre) + '! 💕</span>';
+      } else {
+        document.body.classList.remove('siga-aniversario');
+        welcomeEl.textContent = saludo + nombre + ' ♡';
+      }
     }
 
     if (data.progreso) {
@@ -605,6 +623,7 @@ function editarRecuerdoSeguro(id) {
 
 async function loadRecuerdos() {
   const container = document.getElementById('list-recuerdos');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
   const data = await api('GET', '/api/recuerdos');
 
@@ -621,34 +640,24 @@ async function loadRecuerdos() {
     const urlImg = r.imagen && /^https?:\/\//i.test(r.imagen) ? r.imagen : '';
     const urlLink = r.enlace && /^https?:\/\//i.test(r.enlace) ? r.enlace : '';
 
-    return `
-      <div class="item-card recuerdo-card">
-        ${urlImg ? `
-          <div class="recuerdo-img-wrap">
-            <img class="recuerdo-img" src="${escAttr(urlImg)}" alt="${escAttr(r.titulo)}" loading="lazy" onerror="this.parentElement.style.display='none'"/>
-          </div>
-        ` : ''}
-
-        <div class="item-header">
-          <div class="item-title">${esc(r.titulo)}</div>
-          ${r.fecha ? `<span style="font-size:0.78rem;color:var(--text-muted);">${formatFecha(r.fecha)}</span>` : ''}
-        </div>
-
-        ${r.de_mision ? `<span class="badge badge-mision-evidencia">📸 Misión cumplida${r.mision_titulo ? ' · ' + esc(r.mision_titulo) : ''}</span>` : ''}
-        ${r.descripcion ? `<div class="item-desc">${esc(r.descripcion)}</div>` : ''}
-
-        ${urlLink ? `
-          <a class="btn-link-recuerdo" href="${escAttr(urlLink)}" target="_blank" rel="noopener noreferrer">
-            Abrir recuerdo / enlace ↗
-          </a>
-        ` : ''}
-
-        <div class="item-actions">
-          <button class="btn btn-sm btn-edit" onclick="editarRecuerdoSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('recuerdos', '${safeId}')">Eliminar</button>
-        </div>
-      </div>
-    `;
+    return (
+      '<div class="item-card recuerdo-card">' +
+        (urlImg
+          ? '<div class="recuerdo-img-wrap"><img class="recuerdo-img" src="' + escAttr(urlImg) + '" alt="' + escAttr(r.titulo) + '" loading="lazy" onerror="this.parentElement.style.display=\'none\'"/></div>'
+          : '') +
+        '<div class="item-header">' +
+          '<div class="item-title">' + esc(r.titulo) + '</div>' +
+          (r.fecha ? '<span style="font-size:0.78rem;color:var(--text-muted);">' + formatFecha(r.fecha) + '</span>' : '') +
+        '</div>' +
+        (r.de_mision ? '<span class="badge badge-mision-evidencia">📸 Misión cumplida' + (r.mision_titulo ? ' · ' + esc(r.mision_titulo) : '') + '</span>' : '') +
+        (r.descripcion ? '<div class="item-desc">' + esc(r.descripcion) + '</div>' : '') +
+        (urlLink ? '<a class="btn-link-recuerdo" href="' + escAttr(urlLink) + '" target="_blank" rel="noopener noreferrer">Abrir recuerdo / enlace ↗</a>' : '') +
+        '<div class="item-actions">' +
+          '<button class="btn btn-sm btn-edit" onclick="editarRecuerdoSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="deleteItem(\'recuerdos\', \'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
@@ -663,6 +672,7 @@ function editarCitaSeguro(id) {
 
 async function loadCitas() {
   const container = document.getElementById('list-citas');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
   const data = await api('GET', '/api/citas');
   const estadoLabel = { pendiente: 'Pendiente', cumplida: 'Cumplida ♡', cancelada: 'Cancelada' };
@@ -678,28 +688,28 @@ async function loadCitas() {
 
   container.innerHTML = data.map(c => {
     const safeId = escAttr(c.id);
-    return `
-      <div class="item-card">
-        <div class="item-header">
-          <div class="item-title">${esc(c.titulo)}</div>
-          <span class="badge badge-${escAttr(c.estado || 'pendiente')}">${estadoLabel[c.estado] || c.estado}</span>
-        </div>
-        ${c.fecha ? `<div class="item-meta">📆 ${formatFecha(c.fecha)}</div>` : ''}
-        ${c.descripcion ? `<div class="item-desc">${esc(c.descripcion)}</div>` : ''}
-        <div class="item-actions">
-          ${c.estado === 'pendiente' ? `<button class="btn btn-sm" onclick="toggleCitaEstado('${safeId}', 'cumplida')">✓ Cumplida</button>` : ''}
-          <button class="btn btn-sm btn-edit" onclick="editarCitaSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('citas', '${safeId}')">Eliminar</button>
-        </div>
-      </div>
-    `;
+    return (
+      '<div class="item-card">' +
+        '<div class="item-header">' +
+          '<div class="item-title">' + esc(c.titulo) + '</div>' +
+          '<span class="badge badge-' + escAttr(c.estado || 'pendiente') + '">' + esc(estadoLabel[c.estado] || c.estado) + '</span>' +
+        '</div>' +
+        (c.fecha ? '<div class="item-meta">📆 ' + formatFecha(c.fecha) + '</div>' : '') +
+        (c.descripcion ? '<div class="item-desc">' + esc(c.descripcion) + '</div>' : '') +
+        '<div class="item-actions">' +
+          (c.estado === 'pendiente' ? '<button class="btn btn-sm" onclick="toggleCitaEstado(\'' + safeId + '\', \'cumplida\')">✓ Cumplida</button>' : '') +
+          '<button class="btn btn-sm btn-edit" onclick="editarCitaSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="deleteItem(\'citas\', \'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 
   cargarBuzonCitas();
 }
 
 async function toggleCitaEstado(id, estado) {
-  await api('PUT', `/api/citas/${encodeURIComponent(id)}`, { estado });
+  await api('PUT', '/api/citas/' + encodeURIComponent(id), { estado: estado });
   toast('Actualizado ♡');
   loadCitas();
 }
@@ -747,12 +757,12 @@ async function cargarBuzonCitas() {
       cancelada: '#9ca3af'
     };
 
-    box.innerHTML = `
-      <div class="buzon-header">
-        <h3>💌 Buzón de citas ${pendientes.length ? `<span class="buzon-contador">${pendientes.length}</span>` : ''}</h3>
-        <button class="btn-add" onclick="abrirModalPropuestaNueva()">+ Proponer cita</button>
-      </div>
-      ${buzonPropuestasCache.length === 0
+    box.innerHTML =
+      '<div class="buzon-header">' +
+        '<h3>💌 Buzón de citas ' + (pendientes.length ? '<span class="buzon-contador">' + pendientes.length + '</span>' : '') + '</h3>' +
+        '<button class="btn-add" onclick="abrirModalPropuestaNueva()">+ Proponer cita</button>' +
+      '</div>' +
+      (buzonPropuestasCache.length === 0
         ? '<p class="buzon-vacio">Todavía no hay propuestas de cita. Proponle un plan a tu pareja.</p>'
         : buzonPropuestasCache.map(p => {
             const safeId = escAttr(p.id);
@@ -761,31 +771,27 @@ async function cargarBuzonCitas() {
             const soyEmisor = p.emisor_id === miId;
             const fecha = p.fecha_propuesta ? formatFecha(p.fecha_propuesta) : '';
             const hora = p.hora_propuesta ? String(p.hora_propuesta).slice(0, 5) : '';
-            return `
-              <div class="buzon-item" style="border-left-color:${colores[p.estado] || '#a78bfa'};">
-                <div class="buzon-item-top">
-                  <strong>${esc(p.titulo)}</strong>
-                  <span class="buzon-estado" style="color:${colores[p.estado] || '#a78bfa'};">${etiquetas[p.estado] || p.estado}</span>
-                </div>
-                <div class="buzon-meta">
-                  Propuesta por ${esc(p.emisor_nombre || 'Usuario')} · 📅 ${fecha} 🕐 ${hora}
-                  ${p.lugar ? ' · 📍 ' + esc(p.lugar) : ''}
-                </div>
-                ${p.descripcion ? `<div class="buzon-desc">${esc(p.descripcion)}</div>` : ''}
-                ${p.mensaje_respuesta ? `<div class="buzon-msg">💬 “${esc(p.mensaje_respuesta)}”</div>` : ''}
-                <div class="buzon-acciones">
-                  ${meTocaResponder ? `
-                    <button class="btn btn-sm btn-buzon-ok" onclick="responderPropuesta('${safeId}', 'aceptar')">✓ Aceptar</button>
-                    <button class="btn btn-sm" onclick="abrirModalReagendar('${safeId}')">🗓️ Reagendar</button>
-                    <button class="btn btn-sm btn-delete" onclick="responderPropuesta('${safeId}', 'rechazar')">✕ Rechazar</button>
-                  ` : activa ? '<span class="buzon-esperando">Esperando respuesta de tu pareja...</span>' : ''}
-                  ${activa && soyEmisor ? `<button class="btn btn-sm" onclick="cancelarPropuesta('${safeId}')">Cancelar</button>` : ''}
-                </div>
-              </div>
-            `;
+            return (
+              '<div class="buzon-item" style="border-left-color:' + (colores[p.estado] || '#a78bfa') + ';">' +
+                '<div class="buzon-item-top">' +
+                  '<strong>' + esc(p.titulo) + '</strong>' +
+                  '<span class="buzon-estado" style="color:' + (colores[p.estado] || '#a78bfa') + ';">' + esc(etiquetas[p.estado] || p.estado) + '</span>' +
+                '</div>' +
+                '<div class="buzon-meta">Propuesta por ' + esc(p.emisor_nombre || 'Usuario') + ' · 📅 ' + fecha + ' 🕐 ' + hora + (p.lugar ? ' · 📍 ' + esc(p.lugar) : '') + '</div>' +
+                (p.descripcion ? '<div class="buzon-desc">' + esc(p.descripcion) + '</div>' : '') +
+                (p.mensaje_respuesta ? '<div class="buzon-msg">💬 “' + esc(p.mensaje_respuesta) + '”</div>' : '') +
+                '<div class="buzon-acciones">' +
+                  (meTocaResponder
+                    ? '<button class="btn btn-sm btn-buzon-ok" onclick="responderPropuesta(\'' + safeId + '\', \'aceptar\')">✓ Aceptar</button>' +
+                      '<button class="btn btn-sm" onclick="abrirModalReagendar(\'' + safeId + '\')">🗓️ Reagendar</button>' +
+                      '<button class="btn btn-sm btn-delete" onclick="responderPropuesta(\'' + safeId + '\', \'rechazar\')">✕ Rechazar</button>'
+                    : activa ? '<span class="buzon-esperando">Esperando respuesta de tu pareja...</span>' : '') +
+                  (activa && soyEmisor ? '<button class="btn btn-sm" onclick="cancelarPropuesta(\'' + safeId + '\')">Cancelar</button>' : '') +
+                '</div>' +
+              '</div>'
+            );
           }).join('')
-      }
-    `;
+      );
   } catch (err) {
     console.error('Error al cargar buzón:', err);
   }
@@ -810,7 +816,7 @@ function abrirModalPropuestaNueva() {
 
 function abrirModalReagendar(id) {
   const p = buzonPropuestasCache.find(x => String(x.id) === String(id));
-  document.getElementById('modal-propuesta-title').textContent = `Reagendar: ${p ? p.titulo : 'cita'}`;
+  document.getElementById('modal-propuesta-title').textContent = 'Reagendar: ' + (p ? p.titulo : 'cita');
   document.getElementById('prop-id').value = id;
   document.getElementById('prop-modo').value = 'reagendar';
   document.getElementById('prop-bloque-datos').style.display = 'none';
@@ -841,7 +847,7 @@ async function guardarPropuesta() {
   try {
     let data;
     if (modo === 'reagendar') {
-      data = await api('PUT', `/api/citas/propuestas/${encodeURIComponent(id)}/responder`, {
+      data = await api('PUT', '/api/citas/propuestas/' + encodeURIComponent(id) + '/responder', {
         accion: 'reagendar',
         fecha_propuesta: fecha,
         hora_propuesta: hora,
@@ -854,7 +860,7 @@ async function guardarPropuesta() {
         return;
       }
       data = await api('POST', '/api/citas/propuestas', {
-        titulo,
+        titulo: titulo,
         lugar: document.getElementById('prop-lugar').value.trim(),
         descripcion: document.getElementById('prop-descripcion').value.trim(),
         fecha_propuesta: fecha,
@@ -882,7 +888,7 @@ async function responderPropuesta(id, accion) {
   if (accion === 'rechazar') {
     mensaje = prompt('¿Quieres dejar un motivo breve? (opcional)') || '';
   }
-  const data = await api('PUT', `/api/citas/propuestas/${encodeURIComponent(id)}/responder`, { accion, mensaje });
+  const data = await api('PUT', '/api/citas/propuestas/' + encodeURIComponent(id) + '/responder', { accion: accion, mensaje: mensaje });
   if (!data || data.error) {
     toast((data && data.error) || 'No se pudo responder.');
     return;
@@ -893,7 +899,7 @@ async function responderPropuesta(id, accion) {
 
 async function cancelarPropuesta(id) {
   if (!confirm('¿Cancelar esta propuesta de cita?')) return;
-  const data = await api('DELETE', `/api/citas/propuestas/${encodeURIComponent(id)}`);
+  const data = await api('DELETE', '/api/citas/propuestas/' + encodeURIComponent(id));
   if (!data || data.error) {
     toast((data && data.error) || 'No se pudo cancelar.');
     return;
@@ -901,12 +907,6 @@ async function cancelarPropuesta(id) {
   toast('Propuesta cancelada.');
   cargarBuzonCitas();
 }
-
-window.abrirModalPropuestaNueva = abrirModalPropuestaNueva;
-window.abrirModalReagendar = abrirModalReagendar;
-window.guardarPropuesta = guardarPropuesta;
-window.responderPropuesta = responderPropuesta;
-window.cancelarPropuesta = cancelarPropuesta;
 
 // ── PLAYLIST ───────────────────────────────────────────────
 window.playlistCache = [];
@@ -921,16 +921,17 @@ function getEmbedUrl(enlace) {
   if (!enlace) return null;
 
   const sp = enlace.match(/open\.spotify\.com\/(track|album|playlist)\/([a-zA-Z0-9]+)/);
-  if (sp) return { tipo: 'spotify', src: `https://open.spotify.com/embed/${sp[1]}/${sp[2]}?utm_source=generator&theme=0` };
+  if (sp) return { tipo: 'spotify', src: 'https://open.spotify.com/embed/' + sp[1] + '/' + sp[2] + '?utm_source=generator&theme=0' };
 
   const yt = enlace.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-  if (yt) return { tipo: 'youtube', src: `https://www.youtube.com/embed/${yt[1]}` };
+  if (yt) return { tipo: 'youtube', src: 'https://www.youtube.com/embed/' + yt[1] };
 
   return null;
 }
 
 async function loadPlaylist() {
   const container = document.getElementById('list-playlist');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
   const data = await api('GET', '/api/playlist');
 
@@ -947,30 +948,26 @@ async function loadPlaylist() {
     const embed = getEmbedUrl(s.enlace);
     const validLink = s.enlace && /^https?:\/\//i.test(s.enlace) ? s.enlace : '';
 
-    return `
-      <div class="item-card">
-        <div class="song-item" style="background:none;border:none;padding:0;margin-bottom:${embed ? '14px' : '0'};">
-          <div class="song-icon">🎵</div>
-          <div class="song-info">
-            <div class="song-title">${esc(s.titulo)}</div>
-            ${s.artista ? `<div class="song-artist">${esc(s.artista)}</div>` : ''}
-            ${s.frase ? `<div class="song-frase">"${esc(s.frase)}"</div>` : ''}
-          </div>
-          ${validLink && !embed ? `<a class="btn-play" href="${escAttr(validLink)}" target="_blank" rel="noopener noreferrer">▶ Escuchar</a>` : ''}
-        </div>
-        ${embed ? `
-          <div style="margin-top:8px;border-radius:10px;overflow:hidden;">
-            <iframe src="${escAttr(embed.src)}" width="100%" height="${embed.tipo === 'spotify' ? '152' : '200'}"
-              frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"></iframe>
-          </div>
-        ` : ''}
-        <div class="item-actions" style="margin-top:12px;">
-          <button class="btn btn-sm btn-edit" onclick="editarPlaylistSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('playlist', '${safeId}')">Eliminar</button>
-        </div>
-      </div>
-    `;
+    return (
+      '<div class="item-card">' +
+        '<div class="song-item" style="background:none;border:none;padding:0;margin-bottom:' + (embed ? '14px' : '0') + ';">' +
+          '<div class="song-icon">🎵</div>' +
+          '<div class="song-info">' +
+            '<div class="song-title">' + esc(s.titulo) + '</div>' +
+            (s.artista ? '<div class="song-artist">' + esc(s.artista) + '</div>' : '') +
+            (s.frase ? '<div class="song-frase">"' + esc(s.frase) + '"</div>' : '') +
+          '</div>' +
+          (validLink && !embed ? '<a class="btn-play" href="' + escAttr(validLink) + '" target="_blank" rel="noopener noreferrer">▶ Escuchar</a>' : '') +
+        '</div>' +
+        (embed
+          ? '<div style="margin-top:8px;border-radius:10px;overflow:hidden;"><iframe src="' + escAttr(embed.src) + '" width="100%" height="' + (embed.tipo === 'spotify' ? '152' : '200') + '" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe></div>'
+          : '') +
+        '<div class="item-actions" style="margin-top:12px;">' +
+          '<button class="btn btn-sm btn-edit" onclick="editarPlaylistSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="deleteItem(\'playlist\', \'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
@@ -985,6 +982,7 @@ function editarRazonSeguro(id) {
 
 async function loadRazones() {
   const container = document.getElementById('list-razones');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
   const data = await api('GET', '/api/razones');
 
@@ -998,16 +996,16 @@ async function loadRazones() {
 
   container.innerHTML = data.map((r, i) => {
     const safeId = escAttr(r.id);
-    return `
-      <div class="razon-item">
-        <div class="razon-num">${String(i + 1).padStart(2, '0')}</div>
-        <div class="razon-texto">${esc(r.texto)}</div>
-        <div class="item-actions" style="margin-top:0;flex-shrink:0;">
-          <button class="btn btn-sm btn-edit" onclick="editarRazonSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('razones', '${safeId}')">Eliminar</button>
-        </div>
-      </div>
-    `;
+    return (
+      '<div class="razon-item">' +
+        '<div class="razon-num">' + String(i + 1).padStart(2, '0') + '</div>' +
+        '<div class="razon-texto">' + esc(r.texto) + '</div>' +
+        '<div class="item-actions" style="margin-top:0;flex-shrink:0;">' +
+          '<button class="btn btn-sm btn-edit" onclick="editarRazonSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="deleteItem(\'razones\', \'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
@@ -1022,6 +1020,7 @@ function editarPromesaSeguro(id) {
 
 async function loadPromesas() {
   const container = document.getElementById('list-promesas');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
   const data = await api('GET', '/api/promesas');
 
@@ -1035,16 +1034,16 @@ async function loadPromesas() {
 
   container.innerHTML = data.map((p, i) => {
     const safeId = escAttr(p.id);
-    return `
-      <div class="razon-item">
-        <div class="razon-num">${String(i + 1).padStart(2, '0')}</div>
-        <div class="razon-texto">${esc(p.texto)}</div>
-        <div class="item-actions" style="margin-top:0;flex-shrink:0;">
-          <button class="btn btn-sm btn-edit" onclick="editarPromesaSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('promesas', '${safeId}')">Eliminar</button>
-        </div>
-      </div>
-    `;
+    return (
+      '<div class="razon-item">' +
+        '<div class="razon-num">' + String(i + 1).padStart(2, '0') + '</div>' +
+        '<div class="razon-texto">' + esc(p.texto) + '</div>' +
+        '<div class="item-actions" style="margin-top:0;flex-shrink:0;">' +
+          '<button class="btn btn-sm btn-edit" onclick="editarPromesaSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="deleteItem(\'promesas\', \'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
@@ -1062,6 +1061,7 @@ async function loadCarta() {
   if (lista) lista.style.display = 'block';
   cartaVistaActual = null;
 
+  if (!lista) return;
   lista.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
 
   const data = await api('GET', '/api/carta');
@@ -1075,22 +1075,23 @@ async function loadCarta() {
   cartasCache = data;
   const soyAdmin = esAdmin();
 
-  lista.innerHTML = `<div class="items-grid">` + data.map(c => {
+  lista.innerHTML = '<div class="items-grid">' + data.map(c => {
     const safeId = escAttr(c.id);
-    return `
-      <div class="item-card" style="cursor:pointer;" onclick="abrirCarta('${safeId}')">
-        <div class="item-header">
-          <div class="item-title">${esc(c.titulo || 'Sin título')}</div>
-          ${c.fecha ? `<span style="font-size:0.78rem;color:var(--text-muted);">${formatFecha(c.fecha)}</span>` : ''}
-        </div>
-        <div class="item-desc">${esc((c.contenido || '').slice(0, 120))}${(c.contenido || '').length > 120 ? '...' : ''}</div>
-        <div class="item-actions" onclick="event.stopPropagation()">
-          <button class="btn btn-sm" onclick="abrirCarta('${safeId}')">Leer</button>
-          ${soyAdmin ? `<button class="btn btn-sm btn-edit" onclick="editarCarta('${safeId}')">Editar</button>` : ''}
-        </div>
-      </div>
-    `;
-  }).join('') + `</div>`;
+    const preview = (c.contenido || '').slice(0, 120) + ((c.contenido || '').length > 120 ? '...' : '');
+    return (
+      '<div class="item-card" style="cursor:pointer;" onclick="abrirCarta(\'' + safeId + '\')">' +
+        '<div class="item-header">' +
+          '<div class="item-title">' + esc(c.titulo || 'Sin título') + '</div>' +
+          (c.fecha ? '<span style="font-size:0.78rem;color:var(--text-muted);">' + formatFecha(c.fecha) + '</span>' : '') +
+        '</div>' +
+        '<div class="item-desc">' + esc(preview) + '</div>' +
+        '<div class="item-actions" onclick="event.stopPropagation()">' +
+          '<button class="btn btn-sm" onclick="abrirCarta(\'' + safeId + '\')">Leer</button>' +
+          (soyAdmin ? '<button class="btn btn-sm btn-edit" onclick="editarCarta(\'' + safeId + '\')">Editar</button>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }).join('') + '</div>';
 }
 
 function abrirCarta(id) {
@@ -1166,11 +1167,11 @@ async function guardarCarta() {
   if (!contenido.trim()) return toast('La carta no puede estar vacía.');
 
   if (id) {
-    const res = await api('PUT', `/api/carta/${encodeURIComponent(id)}`, { titulo: titulo || 'Sin título', fecha, contenido });
-    if (res?.error) return toast(res.error);
+    const res = await api('PUT', '/api/carta/' + encodeURIComponent(id), { titulo: titulo || 'Sin título', fecha: fecha, contenido: contenido });
+    if (res && res.error) return toast(res.error);
   } else {
-    const res = await api('POST', '/api/carta', { titulo: titulo || 'Sin título', fecha, contenido });
-    if (res?.error) return toast(res.error);
+    const res = await api('POST', '/api/carta', { titulo: titulo || 'Sin título', fecha: fecha, contenido: contenido });
+    if (res && res.error) return toast(res.error);
   }
 
   toast('Carta guardada ♡');
@@ -1182,8 +1183,8 @@ async function eliminarCarta() {
   if (!id) return;
   if (!confirm('¿Borrar esta carta?')) return;
 
-  const res = await api('DELETE', `/api/carta/${encodeURIComponent(id)}`);
-  if (res?.error) return toast(res.error);
+  const res = await api('DELETE', '/api/carta/' + encodeURIComponent(id));
+  if (res && res.error) return toast(res.error);
   toast('Carta borrada.');
   loadCarta();
 }
@@ -1224,25 +1225,20 @@ async function loadCajita() {
     const safeId = escAttr(item.id);
     const validLink = item.enlace && /^https?:\/\//i.test(item.enlace) ? item.enlace : '';
 
-    return `
-      <div class="item-card cajita-card">
-        <div class="item-header">
-          <div class="item-title">
-            <span class="cajita-emoji">${iconos[item.tipo] || '🎁'}</span>
-            ${esc(item.titulo)}
-          </div>
-          <span class="badge badge-pending">${esc(item.tipo || 'detalle')}</span>
-        </div>
-
-        ${item.descripcion ? `<div class="item-desc">${esc(item.descripcion)}</div>` : ''}
-
-        <div class="item-actions">
-          ${validLink ? `<a class="btn-play" href="${escAttr(validLink)}" target="_blank" rel="noopener noreferrer">Abrir detalle ✨</a>` : ''}
-          <button class="btn btn-sm btn-edit" onclick="editarCajitaSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="deleteItem('cajita', '${safeId}')">Eliminar</button>
-        </div>
-      </div>
-    `;
+    return (
+      '<div class="item-card cajita-card">' +
+        '<div class="item-header">' +
+          '<div class="item-title"><span class="cajita-emoji">' + (iconos[item.tipo] || '🎁') + '</span> ' + esc(item.titulo) + '</div>' +
+          '<span class="badge badge-pending">' + esc(item.tipo || 'detalle') + '</span>' +
+        '</div>' +
+        (item.descripcion ? '<div class="item-desc">' + esc(item.descripcion) + '</div>' : '') +
+        '<div class="item-actions">' +
+          (validLink ? '<a class="btn-play" href="' + escAttr(validLink) + '" target="_blank" rel="noopener noreferrer">Abrir detalle ✨</a>' : '') +
+          '<button class="btn btn-sm btn-edit" onclick="editarCajitaSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="deleteItem(\'cajita\', \'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
@@ -1305,7 +1301,8 @@ const modalConfig = {
   }
 };
 
-function openModal(type, editId, ...args) {
+function openModal(type, editId) {
+  const args = Array.prototype.slice.call(arguments, 2);
   state.modalType = type;
   state.modalEditId = editId || null;
 
@@ -1313,12 +1310,24 @@ function openModal(type, editId, ...args) {
   document.getElementById('modal-crud-title').textContent = editId ? cfg.titleEdit : cfg.titleNew;
 
   const vals = {};
-  if (type === 'recuerdos' && editId) [vals.titulo, vals.fecha, vals.descripcion, vals.imagen, vals.enlace] = args;
-  if (type === 'citas' && editId) [vals.titulo, vals.fecha, vals.descripcion, vals.estado] = args;
-  if (type === 'playlist' && editId) [vals.titulo, vals.artista, vals.enlace, vals.frase] = args;
-  if (type === 'razones' && editId) [vals.texto] = args;
-  if (type === 'promesas' && editId) [vals.texto] = args;
-  if (type === 'cajita' && editId) [vals.titulo, vals.enlace, vals.descripcion, vals.tipo] = args;
+  if (type === 'recuerdos' && editId) {
+    vals.titulo = args[0]; vals.fecha = args[1]; vals.descripcion = args[2]; vals.imagen = args[3]; vals.enlace = args[4];
+  }
+  if (type === 'citas' && editId) {
+    vals.titulo = args[0]; vals.fecha = args[1]; vals.descripcion = args[2]; vals.estado = args[3];
+  }
+  if (type === 'playlist' && editId) {
+    vals.titulo = args[0]; vals.artista = args[1]; vals.enlace = args[2]; vals.frase = args[3];
+  }
+  if (type === 'razones' && editId) {
+    vals.texto = args[0];
+  }
+  if (type === 'promesas' && editId) {
+    vals.texto = args[0];
+  }
+  if (type === 'cajita' && editId) {
+    vals.titulo = args[0]; vals.enlace = args[1]; vals.descripcion = args[2]; vals.tipo = args[3];
+  }
 
   const form = document.getElementById('modal-crud-form');
   form.innerHTML = cfg.fields.map(f => {
@@ -1326,13 +1335,13 @@ function openModal(type, editId, ...args) {
     if (f.type === 'date' && rawVal) rawVal = normalizarFecha(rawVal);
 
     if (f.type === 'textarea') {
-      return `<label>${esc(f.label)}</label><textarea id="f-${escAttr(f.id)}" placeholder="${escAttr(f.placeholder || '')}">${esc(rawVal)}</textarea>`;
+      return '<label>' + esc(f.label) + '</label><textarea id="f-' + escAttr(f.id) + '" placeholder="' + escAttr(f.placeholder || '') + '">' + esc(rawVal) + '</textarea>';
     }
     if (f.type === 'select') {
-      const opts = f.options.map(o => `<option value="${escAttr(o)}" ${rawVal === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
-      return `<label>${esc(f.label)}</label><select id="f-${escAttr(f.id)}">${opts}</select>`;
+      const opts = f.options.map(o => '<option value="' + escAttr(o) + '"' + (rawVal === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('');
+      return '<label>' + esc(f.label) + '</label><select id="f-' + escAttr(f.id) + '">' + opts + '</select>';
     }
-    return `<label>${esc(f.label)}</label><input type="${escAttr(f.type)}" id="f-${escAttr(f.id)}" value="${escAttr(rawVal)}" placeholder="${escAttr(f.placeholder || '')}"/>`;
+    return '<label>' + esc(f.label) + '</label><input type="' + escAttr(f.type) + '" id="f-' + escAttr(f.id) + '" value="' + escAttr(rawVal) + '" placeholder="' + escAttr(f.placeholder || '') + '"/>';
   }).join('');
 
   document.getElementById('modal-crud').classList.add('open');
@@ -1362,9 +1371,9 @@ async function saveModal() {
 
   let res;
   if (editId) {
-    res = await api('PUT', `/api/${type}/${encodeURIComponent(editId)}`, body);
+    res = await api('PUT', '/api/' + type + '/' + encodeURIComponent(editId), body);
   } else {
-    res = await api('POST', `/api/${type}`, body);
+    res = await api('POST', '/api/' + type, body);
   }
 
   if (res && res.error) {
@@ -1389,7 +1398,7 @@ async function saveModal() {
 
 async function deleteItem(type, id) {
   if (!confirm('¿Eliminar este elemento?')) return;
-  const res = await api('DELETE', `/api/${type}/${encodeURIComponent(id)}`);
+  const res = await api('DELETE', '/api/' + type + '/' + encodeURIComponent(id));
   if (res && res.error) {
     toast(res.error);
     return;
@@ -1472,7 +1481,7 @@ async function vincularDesdePerfil() {
     });
 
     if (data && data.ok) {
-      persistUserSession({ ...state.currentUser, pareja_id: data.pareja_id || true });
+      persistUserSession(Object.assign({}, state.currentUser, { pareja_id: data.pareja_id || true }));
 
       if (msgEl) {
         msgEl.style.color = '#4ade80';
@@ -1519,7 +1528,7 @@ async function guardarPerfil() {
   }
 
   const data = await api('PUT', '/api/auth/perfil', body);
-  if (data.error) {
+  if (data && data.error) {
     toast(data.error);
     return;
   }
@@ -1568,20 +1577,20 @@ async function loginTiempo() {
     return;
   }
   const data = await api('POST', '/api/tiempo/auth', { usuario: selectedTiempoUser, contrasena: pass });
-  if (data.ok) {
+  if (data && data.ok) {
     state.tiempoUser = data.usuario;
-    try { sessionStorage.setItem('siga_tiempo_user', data.usuario); } catch {}
+    try { sessionStorage.setItem('siga_tiempo_user', data.usuario); } catch (e) {}
     document.getElementById('t-login-error').textContent = '';
     document.getElementById('t-pass').value = '';
     showTiempoPanel();
   } else {
-    document.getElementById('t-login-error').textContent = data.error || 'Contraseña incorrecta.';
+    document.getElementById('t-login-error').textContent = (data && data.error) || 'Contraseña incorrecta.';
   }
 }
 
 function logoutTiempo() {
   state.tiempoUser = null;
-  try { sessionStorage.removeItem('siga_tiempo_user'); } catch {}
+  try { sessionStorage.removeItem('siga_tiempo_user'); } catch (e) {}
   selectedTiempoUser = null;
   document.getElementById('tiempo-panel').classList.remove('active');
   document.getElementById('tiempo-login-wrap').style.display = 'flex';
@@ -1590,7 +1599,7 @@ function logoutTiempo() {
 function showTiempoPanel() {
   document.getElementById('tiempo-login-wrap').style.display = 'none';
   document.getElementById('tiempo-panel').classList.add('active');
-  const nombre = state.currentUser?.display_name || (state.tiempoUser === 'yo' ? 'Yo' : state.tiempoUser === 'ella' ? 'Ella' : state.tiempoUser);
+  const nombre = (state.currentUser && state.currentUser.display_name) || (state.tiempoUser === 'yo' ? 'Yo' : state.tiempoUser === 'ella' ? 'Ella' : state.tiempoUser);
   document.getElementById('tiempo-badge-nombre').textContent = nombre;
   switchTiempoTab('mis');
 }
@@ -1615,16 +1624,17 @@ function editarDisponibilidadSeguro(id) {
 
 async function loadDisponibilidades() {
   const container = document.getElementById('list-disponibilidades');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Cargando...</div>';
   const data = await api('GET', '/api/tiempo/disponibilidad');
 
   if (!Array.isArray(data) || !data.length) {
     window.disponibilidadesCache = [];
-    container.innerHTML = `
-      <div class="tiempo-empty">
-        <div class="tiempo-empty-icon">🕐</div>
-        <div class="tiempo-empty-text">No tienes horarios cargados todavía.<br>Toca "+ Disponibilidad" para poner cuándo estás libre.</div>
-      </div>`;
+    container.innerHTML =
+      '<div class="tiempo-empty">' +
+        '<div class="tiempo-empty-icon">🕐</div>' +
+        '<div class="tiempo-empty-text">No tienes horarios cargados todavía.<br>Toca "+ Disponibilidad" para poner cuándo estás libre.</div>' +
+      '</div>';
     return;
   }
 
@@ -1637,64 +1647,72 @@ async function loadDisponibilidades() {
     const partes = fechaEditar.split('-');
     const dia = partes[2] ? parseInt(partes[2], 10) : '';
     const mes = partes[1] ? (meses[parseInt(partes[1], 10) - 1] || '') : '';
-    return `
-      <div class="disp-item">
-        <div class="disp-fecha-block">
-          <div class="disp-fecha-dia">${dia}</div>
-          <div class="disp-fecha-mes">${mes}</div>
-        </div>
-        <div class="disp-info">
-          <div class="disp-horas">${formatHora(d.hora_inicio)} — ${formatHora(d.hora_fin)}</div>
-          <div style="font-size:0.75rem;color:var(--text-muted);">${formatFechaLarga(d.fecha)}</div>
-          ${d.lugar ? `<div style="font-size:0.8rem;color:var(--accent-blue);margin-top:3px;">📍 ${esc(d.lugar)}</div>` : ''}
-          ${d.mensaje ? `<div class="disp-msg">"${esc(d.mensaje)}"</div>` : ''}
-        </div>
-        <div class="disp-actions">
-          <button class="btn btn-sm btn-edit" onclick="editarDisponibilidadSeguro('${safeId}')">Editar</button>
-          <button class="btn btn-sm btn-delete" onclick="eliminarDisponibilidad('${safeId}')">Eliminar</button>
-        </div>
-      </div>`;
+    return (
+      '<div class="disp-item">' +
+        '<div class="disp-fecha-block">' +
+          '<div class="disp-fecha-dia">' + dia + '</div>' +
+          '<div class="disp-fecha-mes">' + mes + '</div>' +
+        '</div>' +
+        '<div class="disp-info">' +
+          '<div class="disp-horas">' + formatHora(d.hora_inicio) + ' — ' + formatHora(d.hora_fin) + '</div>' +
+          '<div style="font-size:0.75rem;color:var(--text-muted);">' + formatFechaLarga(d.fecha) + '</div>' +
+          (d.lugar ? '<div style="font-size:0.8rem;color:var(--accent-blue);margin-top:3px;">📍 ' + esc(d.lugar) + '</div>' : '') +
+          (d.mensaje ? '<div class="disp-msg">"' + esc(d.mensaje) + '"</div>' : '') +
+        '</div>' +
+        '<div class="disp-actions">' +
+          '<button class="btn btn-sm btn-edit" onclick="editarDisponibilidadSeguro(\'' + safeId + '\')">Editar</button>' +
+          '<button class="btn btn-sm btn-delete" onclick="eliminarDisponibilidad(\'' + safeId + '\')">Eliminar</button>' +
+        '</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
 async function loadCoincidencias() {
   const container = document.getElementById('list-coincidencias');
+  if (!container) return;
   container.innerHTML = '<div style="color:var(--text-muted);padding:20px;">Calculando coincidencias...</div>';
   const data = await api('GET', '/api/tiempo/coincidencias');
 
   if (!Array.isArray(data) || !data.length) {
-    container.innerHTML = `
-      <div class="tiempo-empty">
-        <div class="tiempo-empty-icon">✨</div>
-        <div class="tiempo-empty-text">Todavía no hay suficientes datos.<br>Cuando ambos carguen sus horarios, aquí aparecerán los momentos en que pueden verse.</div>
-      </div>`;
+    container.innerHTML =
+      '<div class="tiempo-empty">' +
+        '<div class="tiempo-empty-icon">✨</div>' +
+        '<div class="tiempo-empty-text">Todavía no hay suficientes datos.<br>Cuando ambos carguen sus horarios, aquí aparecerán los momentos en que pueden verse.</div>' +
+      '</div>';
     return;
   }
 
   container.innerHTML = data.map(c => {
     if (c.coincide) {
-      return `
-        <div class="coincidencia-card match">
-          <div class="coincidencia-header">
-            <span>✨</span>
-            <div class="coincidencia-fecha">${formatFechaLarga(c.fecha)}</div>
-          </div>
-          <div class="coincidencia-resultado found">¡Hay un momento disponible!</div>
-          <div class="coincidencia-horario">🕐 ${formatHora(c.hora_inicio)} — ${formatHora(c.hora_fin)}</div>
-          ${c.lugar ? `<div style="font-size:0.82rem;color:var(--accent-blue);margin-top:6px;">📍 ${esc(c.lugar)}</div>` : ''}
-          <div style="margin-top:12px;">
-            <button class="btn btn-sm" onclick="usarComoPlan('${escAttr(normalizarFecha(c.fecha))}', '${escAttr(formatHora(c.hora_inicio))}', '${escAttr(formatHora(c.hora_fin))}', '${escAttr(c.lugar || '')}')">+ Usar como plan</button>
-          </div>
-        </div>`;
+      const fNorm = escAttr(normalizarFecha(c.fecha));
+      const hIni = escAttr(formatHora(c.hora_inicio));
+      const hFin = escAttr(formatHora(c.hora_fin));
+      const lug = escAttr(c.lugar || '');
+      return (
+        '<div class="coincidencia-card match">' +
+          '<div class="coincidencia-header">' +
+            '<span>✨</span>' +
+            '<div class="coincidencia-fecha">' + formatFechaLarga(c.fecha) + '</div>' +
+          '</div>' +
+          '<div class="coincidencia-resultado found">¡Hay un momento disponible!</div>' +
+          '<div class="coincidencia-horario">🕐 ' + formatHora(c.hora_inicio) + ' — ' + formatHora(c.hora_fin) + '</div>' +
+          (c.lugar ? '<div style="font-size:0.82rem;color:var(--accent-blue);margin-top:6px;">📍 ' + esc(c.lugar) + '</div>' : '') +
+          '<div style="margin-top:12px;">' +
+            '<button class="btn btn-sm" onclick="usarComoPlan(\'' + fNorm + '\', \'' + hIni + '\', \'' + hFin + '\', \'' + lug + '\')">+ Usar como plan</button>' +
+          '</div>' +
+        '</div>'
+      );
     }
-    return `
-      <div class="coincidencia-card no-match">
-        <div class="coincidencia-header">
-          <span style="opacity:0.4;">·</span>
-          <div class="coincidencia-fecha" style="color:var(--text-muted);">${formatFechaLarga(c.fecha)}</div>
-        </div>
-        <div class="coincidencia-resultado not-found">No hubo coincidencia en este día</div>
-      </div>`;
+    return (
+      '<div class="coincidencia-card no-match">' +
+        '<div class="coincidencia-header">' +
+          '<span style="opacity:0.4;">·</span>' +
+          '<div class="coincidencia-fecha" style="color:var(--text-muted);">' + formatFechaLarga(c.fecha) + '</div>' +
+        '</div>' +
+        '<div class="coincidencia-resultado not-found">No hubo coincidencia en este día</div>' +
+      '</div>'
+    );
   }).join('');
 }
 
@@ -1732,9 +1750,9 @@ async function guardarDisponibilidad() {
 
   let res;
   if (editingTiempoId) {
-    res = await api('PUT', `/api/tiempo/disponibilidad/${encodeURIComponent(editingTiempoId)}`, { fecha, hora_inicio, hora_fin, lugar, mensaje });
+    res = await api('PUT', '/api/tiempo/disponibilidad/' + encodeURIComponent(editingTiempoId), { fecha: fecha, hora_inicio: hora_inicio, hora_fin: hora_fin, lugar: lugar, mensaje: mensaje });
   } else {
-    res = await api('POST', '/api/tiempo/disponibilidad', { fecha, hora_inicio, hora_fin, lugar, mensaje });
+    res = await api('POST', '/api/tiempo/disponibilidad', { fecha: fecha, hora_inicio: hora_inicio, hora_fin: hora_fin, lugar: lugar, mensaje: mensaje });
   }
 
   if (res && res.error) return toast(res.error);
@@ -1781,13 +1799,12 @@ function showMatchToast(match) {
 
   const el = document.createElement('div');
   el.className = 'match-toast';
-  el.innerHTML = `
-    <div class="match-toast-icon">💜</div>
-    <div>
-      <div class="match-toast-title">¡IT'S A MATCH!</div>
-      <div class="match-toast-text">${formatFechaLarga(match.fecha)} · ${formatHora(match.hora_inicio)} — ${formatHora(match.hora_fin)}</div>
-    </div>
-  `;
+  el.innerHTML =
+    '<div class="match-toast-icon">💜</div>' +
+    '<div>' +
+      '<div class="match-toast-title">¡IT\'S A MATCH!</div>' +
+      '<div class="match-toast-text">' + formatFechaLarga(match.fecha) + ' · ' + formatHora(match.hora_inicio) + ' — ' + formatHora(match.hora_fin) + '</div>' +
+    '</div>';
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('show'));
   setTimeout(() => {
@@ -1809,33 +1826,27 @@ async function loadDashboardMatchAlert() {
 
     const matches = data.filter(c => c.coincide);
     if (!matches.length) {
-      box.innerHTML = `
-        <div class="dashboard-match-card sin-match">
-          <div class="dashboard-match-icon">🕐</div>
-          <div>
-            <div class="dashboard-match-title">Sin coincidencias todavía</div>
-            <div class="dashboard-match-text">Cuando ambos carguen horarios que crucen, aparecerá aquí.</div>
-          </div>
-        </div>
-      `;
+      box.innerHTML =
+        '<div class="dashboard-match-card sin-match">' +
+          '<div class="dashboard-match-icon">🕐</div>' +
+          '<div>' +
+            '<div class="dashboard-match-title">Sin coincidencias todavía</div>' +
+            '<div class="dashboard-match-text">Cuando ambos carguen horarios que crucen, aparecerá aquí.</div>' +
+          '</div>' +
+        '</div>';
       return;
     }
 
     const m = matches[0];
-    box.innerHTML = `
-      <div class="dashboard-match-card hay-match">
-        <div class="dashboard-match-icon">💜</div>
-        <div>
-          <div class="dashboard-match-title">¡IT'S A MATCH!</div>
-          <div class="dashboard-match-text">
-            Coinciden el <strong>${formatFechaLarga(m.fecha)}</strong>
-            de <strong>${formatHora(m.hora_inicio)} a ${formatHora(m.hora_fin)}</strong>
-            ${matches.length > 1 ? ` <span>(+${matches.length - 1} más)</span>` : ''}
-          </div>
-        </div>
-        <button class="btn-ver-match" onclick="navigateTo('tiempo'); switchTiempoTab('coincidencias');">Ver match</button>
-      </div>
-    `;
+    box.innerHTML =
+      '<div class="dashboard-match-card hay-match">' +
+        '<div class="dashboard-match-icon">💜</div>' +
+        '<div>' +
+          '<div class="dashboard-match-title">¡IT\'S A MATCH!</div>' +
+          '<div class="dashboard-match-text">Coinciden el <strong>' + formatFechaLarga(m.fecha) + '</strong> de <strong>' + formatHora(m.hora_inicio) + ' a ' + formatHora(m.hora_fin) + '</strong>' + (matches.length > 1 ? ' <span>(+' + (matches.length - 1) + ' más)</span>' : '') + '</div>' +
+        '</div>' +
+        '<button class="btn-ver-match" onclick="navigateTo(\'tiempo\'); switchTiempoTab(\'coincidencias\');">Ver match</button>' +
+      '</div>';
   } catch (err) {
     console.error(err);
   }
@@ -1843,9 +1854,9 @@ async function loadDashboardMatchAlert() {
 
 async function usarComoPlan(fecha, inicio, fin, lugar) {
   await api('POST', '/api/citas', {
-    titulo: `Vern@s (${inicio} - ${fin})`,
-    fecha,
-    descripcion: lugar ? `Lugar sugerido: ${lugar}` : 'Coincidencia de horario desde ¿Nos vemos?',
+    titulo: 'Vern@s (' + inicio + ' - ' + fin + ')',
+    fecha: fecha,
+    descripcion: lugar ? 'Lugar sugerido: ' + lugar : 'Coincidencia de horario desde ¿Nos vemos?',
     estado: 'pendiente'
   });
   toast('Agregado a nuestros planes ♡');
@@ -1853,7 +1864,7 @@ async function usarComoPlan(fecha, inicio, fin, lugar) {
 
 async function eliminarDisponibilidad(id) {
   if (!confirm('¿Eliminar esta disponibilidad?')) return;
-  await api('DELETE', `/api/tiempo/disponibilidad/${encodeURIComponent(id)}`);
+  await api('DELETE', '/api/tiempo/disponibilidad/' + encodeURIComponent(id));
   toast('Eliminado.');
   loadDisponibilidades();
 }
@@ -1869,12 +1880,12 @@ async function loadCalma() {
     const data = await api('GET', '/api/calma/activa');
 
     if (data && data.error) {
-      box.innerHTML = `<div class="modo-avion-card"><p>${esc(data.error)}</p></div>`;
+      box.innerHTML = '<div class="modo-avion-card"><p>' + esc(data.error) + '</p></div>';
       return;
     }
 
-    const miId = state.currentUser?.id;
-    const activa = data?.activa || null;
+    const miId = state.currentUser && state.currentUser.id;
+    const activa = (data && data.activa) || null;
     const miaActiva = activa && String(activa.usuario_id) === String(miId);
     const otraActiva = activa && String(activa.usuario_id) !== String(miId);
 
@@ -1888,7 +1899,7 @@ async function loadCalma() {
       ? {
           clase: 'activo',
           titulo: 'Modo avión activo',
-          texto: `${activa.display_name || activa.usuario || 'La otra persona'} dejó la señal de que no está disponible por ahora.`
+          texto: (activa.display_name || activa.usuario || 'La otra persona') + ' dejó la señal de que no está disponible por ahora.'
         }
       : {
           clase: 'tranquilo',
@@ -1896,38 +1907,33 @@ async function loadCalma() {
           texto: 'Todo normal. Nadie activó la señal de no disponible.'
         };
 
-    box.innerHTML = `
-      <div class="modo-avion-card ${activa ? 'activo' : ''}">
-        <div class="modo-avion-icon">✈️</div>
-        <h2>${miaActiva ? 'Modo avión activado' : otraActiva ? 'Modo avión activo' : 'Modo avión'}</h2>
-        <p>
-          ${miaActiva
-            ? 'Dejaste aviso de que ahora no estás disponible. Cuando vuelvas a estar listo, tócalo para apagarlo.'
-            : otraActiva
-            ? 'La otra persona activó el modo avión para avisar que no está disponible por ahora. Puedes dejarlo así hasta que vuelva.'
-            : 'Tócalo si quieres avisar que ahora no estás disponible, sin dar explicaciones.'}
-        </p>
+    const tituloCard = miaActiva ? 'Modo avión activado' : otraActiva ? 'Modo avión activo' : 'Modo avión';
+    const descCard = miaActiva
+      ? 'Dejaste aviso de que ahora no estás disponible. Cuando vuelvas a estar listo, tócalo para apagarlo.'
+      : otraActiva
+      ? 'La otra persona activó el modo avión para avisar que no está disponible por ahora. Puedes dejarlo así hasta que vuelva.'
+      : 'Tócalo si quieres avisar que ahora no estás disponible, sin dar explicaciones.';
 
-        <div class="modo-avion-status ${estadoTexto.clase}">
-          <strong>${esc(estadoTexto.titulo)}</strong>
-          <span>${esc(estadoTexto.texto)}</span>
-        </div>
+    let accionHtml = '';
+    if (miaActiva) {
+      accionHtml = '<button class="btn-primary modo-avion-main-btn" onclick="desactivarModoAvion()">Apagar modo avión</button>';
+    } else if (otraActiva) {
+      accionHtml = '<div class="calma-readonly" style="margin-top:16px;">Solo ' + esc(activa.display_name || activa.usuario || 'quien lo activó') + ' puede apagar su modo avión.</div>';
+    } else {
+      accionHtml = '<button class="btn-primary modo-avion-main-btn" onclick="activarModoAvion()">Activar modo avión ✈️</button>';
+    }
 
-        ${miaActiva ? `
-          <button class="btn-primary modo-avion-main-btn" onclick="desactivarModoAvion()">
-            Apagar modo avión
-          </button>
-        ` : otraActiva ? `
-          <div class="calma-readonly" style="margin-top:16px;">
-            Solo ${esc(activa.display_name || activa.usuario || 'quien lo activó')} puede apagar su modo avión.
-          </div>
-        ` : `
-          <button class="btn-primary modo-avion-main-btn" onclick="activarModoAvion()">
-            Activar modo avión ✈️
-          </button>
-        `}
-      </div>
-    `;
+    box.innerHTML =
+      '<div class="modo-avion-card ' + (activa ? 'activo' : '') + '">' +
+        '<div class="modo-avion-icon">✈️</div>' +
+        '<h2>' + tituloCard + '</h2>' +
+        '<p>' + descCard + '</p>' +
+        '<div class="modo-avion-status ' + estadoTexto.clase + '">' +
+          '<strong>' + esc(estadoTexto.titulo) + '</strong>' +
+          '<span>' + esc(estadoTexto.texto) + '</span>' +
+        '</div>' +
+        accionHtml +
+      '</div>';
   } catch (err) {
     console.error('Error modo avión:', err);
     box.innerHTML = '<div class="modo-avion-card"><p>No se pudo cargar el modo avión.</p></div>';
@@ -1975,11 +1981,12 @@ async function desactivarModoAvion() {
 
 // ── EMPTY STATE ────────────────────────────────────────────
 function emptyState(icon, text) {
-  return `
-    <div class="empty-state">
-      <div class="empty-state-icon">${icon}</div>
-      <div class="empty-state-text">${text}</div>
-    </div>`;
+  return (
+    '<div class="empty-state">' +
+      '<div class="empty-state-icon">' + icon + '</div>' +
+      '<div class="empty-state-text">' + text + '</div>' +
+    '</div>'
+  );
 }
 
 // ── DENUNCIA PROTOCOLAR ───────────────────────────────────────
@@ -1991,7 +1998,7 @@ function abrirModalDenuncia() {
   document.getElementById('den-pareja').checked = false;
   document.getElementById('den-error').textContent = '';
   const wrapPareja = document.getElementById('den-pareja-wrap');
-  if (wrapPareja) wrapPareja.style.display = state.currentUser?.pareja_id ? 'flex' : 'none';
+  if (wrapPareja) wrapPareja.style.display = (state.currentUser && state.currentUser.pareja_id) ? 'flex' : 'none';
   document.getElementById('modal-denuncia').classList.add('open');
   cargarMisDenuncias();
 }
@@ -2012,16 +2019,15 @@ async function cargarMisDenuncias() {
       resuelta: 'Resuelta',
       descartada: 'Descartada'
     };
-    box.innerHTML = `
-      <div class="den-mias-title">Tus denuncias enviadas</div>
-      ${lista.map(d => `
-        <div class="den-mia">
-          <div><strong>${esc(d.categoria.replace(/_/g, ' '))}</strong> · <span class="den-estado den-${escAttr(d.estado)}">${labels[d.estado] || d.estado}</span></div>
-          <p>${esc(d.descripcion)}</p>
-          ${d.respuesta_admin ? `<small>Respuesta: ${esc(d.respuesta_admin)}</small>` : ''}
-        </div>
-      `).join('')}
-    `;
+    box.innerHTML =
+      '<div class="den-mias-title">Tus denuncias enviadas</div>' +
+      lista.map(d =>
+        '<div class="den-mia">' +
+          '<div><strong>' + esc(d.categoria.replace(/_/g, ' ')) + '</strong> · <span class="den-estado den-' + escAttr(d.estado) + '">' + esc(labels[d.estado] || d.estado) + '</span></div>' +
+          '<p>' + esc(d.descripcion) + '</p>' +
+          (d.respuesta_admin ? '<small>Respuesta: ' + esc(d.respuesta_admin) + '</small>' : '') +
+        '</div>'
+      ).join('');
   } catch (err) {
     console.warn('No se pudieron cargar denuncias propias:', err);
   }
@@ -2048,8 +2054,8 @@ async function enviarDenuncia() {
   btn.disabled = true;
   try {
     const data = await api('POST', '/api/denuncias', {
-      categoria,
-      descripcion,
+      categoria: categoria,
+      descripcion: descripcion,
       fecha_incidente: fecha,
       denunciar_a_pareja: sobrePareja
     });
@@ -2069,15 +2075,12 @@ async function enviarDenuncia() {
   }
 }
 
-window.abrirModalDenuncia = abrirModalDenuncia;
-window.enviarDenuncia = enviarDenuncia;
-
 document.addEventListener('DOMContentLoaded', () => {
   const txt = document.getElementById('den-descripcion');
   const cnt = document.getElementById('den-contador');
   if (txt && cnt) {
     txt.addEventListener('input', () => {
-      cnt.textContent = `${txt.value.length} / 3000`;
+      cnt.textContent = txt.value.length + ' / 3000';
     });
   }
 });
@@ -2113,14 +2116,56 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (e) {}
 })();
 
-// Exponer globales explícitamente
+// ── EXPONER GLOBALES EXPLÍCITAMENTE ────────────────────────
+window.doLogin = doLogin;
+window.doLogout = doLogout;
 window.toggleSidebarCollapse = toggleSidebarCollapse;
 window.aplicarEstadoSidebar = aplicarEstadoSidebar;
 window.toggleSidebar = toggleSidebar;
 window.closeSidebar = closeSidebar;
 window.navigateTo = navigateTo;
 window.loadDashboard = loadDashboard;
+window.loadRecuerdos = loadRecuerdos;
+window.loadCitas = loadCitas;
+window.loadPlaylist = loadPlaylist;
+window.loadRazones = loadRazones;
+window.loadPromesas = loadPromesas;
+window.loadCarta = loadCarta;
+window.loadCajita = loadCajita;
 window.loadCalma = loadCalma;
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.saveModal = saveModal;
+window.deleteItem = deleteItem;
+window.toggleCitaEstado = toggleCitaEstado;
+window.abrirModalPropuestaNueva = abrirModalPropuestaNueva;
+window.abrirModalReagendar = abrirModalReagendar;
+window.guardarPropuesta = guardarPropuesta;
+window.responderPropuesta = responderPropuesta;
+window.cancelarPropuesta = cancelarPropuesta;
+window.abrirCarta = abrirCarta;
+window.cerrarVistaCarta = cerrarVistaCarta;
+window.pasarAEditorCarta = pasarAEditorCarta;
+window.editarCarta = editarCarta;
+window.nuevaCarta = nuevaCarta;
+window.cerrarEditorCarta = cerrarEditorCarta;
+window.guardarCarta = guardarCarta;
+window.eliminarCarta = eliminarCarta;
+window.abrirModalPerfil = abrirModalPerfil;
+window.vincularDesdePerfil = vincularDesdePerfil;
+window.guardarPerfil = guardarPerfil;
+window.seleccionarTiempoUser = seleccionarTiempoUser;
+window.loginTiempo = loginTiempo;
+window.logoutTiempo = logoutTiempo;
+window.switchTiempoTab = switchTiempoTab;
+window.openModalTiempo = openModalTiempo;
+window.guardarDisponibilidad = guardarDisponibilidad;
+window.eliminarDisponibilidad = eliminarDisponibilidad;
+window.usarComoPlan = usarComoPlan;
+window.activarModoAvion = activarModoAvion;
+window.desactivarModoAvion = desactivarModoAvion;
+window.abrirModalDenuncia = abrirModalDenuncia;
+window.enviarDenuncia = enviarDenuncia;
 window.editarRecuerdoSeguro = editarRecuerdoSeguro;
 window.editarCitaSeguro = editarCitaSeguro;
 window.editarPlaylistSeguro = editarPlaylistSeguro;
