@@ -1,6 +1,6 @@
 /* ============================================================
    SIGA — app.js (Versión Corregida con Barra Lateral Colapsable,
-   Escapado Seguro de Atributos y Soporte Total de Perfil)
+   Escapado Seguro de Atributos, Bearer Token y Soporte de Perfil)
    ============================================================ */
 
 'use strict';
@@ -20,39 +20,106 @@ const API_BASE = '';
 function esc(str) {
   if (str === undefined || str === null) return '';
   const mapa = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&': '&',
+    '<': '<',
+    '>': '>',
+    '"': '"',
+    "'": '''
   };
   return String(str).replace(/[&<>"']/g, (m) => mapa[m]);
 }
 
 function escAttr(str) {
   return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/`/g, '&#96;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/&/g, '&')
+    .replace(/"/g, '"')
+    .replace(/'/g, ''')
+    .replace(/`/g, '`')
+    .replace(/</g, '<')
+    .replace(/>/g, '>');
+}
+
+// ── GESTIÓN DE TOKEN Y SESIÓN LOCAL ────────────────────────
+function getAuthToken() {
+  if (state.currentUser) {
+    const direct = state.currentUser.token || state.currentUser.accessToken || state.currentUser.jwt;
+    if (direct) return direct;
+  }
+  try {
+    const t = sessionStorage.getItem('siga_token') || localStorage.getItem('siga_token');
+    if (t) return t;
+    const saved = JSON.parse(sessionStorage.getItem('siga_user') || localStorage.getItem('siga_user') || 'null');
+    return saved?.token || saved?.accessToken || saved?.jwt || null;
+  } catch {
+    return null;
+  }
+}
+
+function setAuthToken(token) {
+  if (!token) return;
+  try {
+    sessionStorage.setItem('siga_token', token);
+    localStorage.setItem('siga_token', token);
+  } catch {}
+}
+
+function persistUserSession(userObj) {
+  if (!userObj) return;
+  const prevToken = getAuthToken();
+  const token = userObj.token || userObj.accessToken || userObj.jwt || prevToken;
+  const finalUser = token ? { ...userObj, token } : { ...userObj };
+  state.currentUser = finalUser;
+  if (token) setAuthToken(token);
+  try {
+    sessionStorage.setItem('siga_user', JSON.stringify(finalUser));
+    localStorage.setItem('siga_user', JSON.stringify(finalUser));
+  } catch {}
+}
+
+function clearAuthSession() {
+  state.currentUser = null;
+  state.tiempoUser = null;
+  try {
+    sessionStorage.removeItem('siga_user');
+    sessionStorage.removeItem('siga_token');
+    sessionStorage.removeItem('siga_tiempo_user');
+    localStorage.removeItem('siga_user');
+    localStorage.removeItem('siga_token');
+  } catch {}
 }
 
 // ── API HELPER ─────────────────────────────────────────────
 async function api(method, path, body) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { error: 'Sin conexión a internet.', offline: true };
+  }
+
+  const token = getAuthToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {})
+  };
+
   const opts = {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     credentials: 'same-origin'
   };
   if (body !== undefined) opts.body = JSON.stringify(body);
-  const res = await fetch(API_BASE + path, opts);
+
+  let res;
+  try {
+    res = await fetch(API_BASE + path, opts);
+  } catch (err) {
+    return { error: 'Error de red o sin conexión.', offline: true };
+  }
+
   if (res.status === 401 && path !== '/api/auth/login') {
-    state.currentUser = null;
-    try { sessionStorage.removeItem('siga_user'); } catch {}
-    document.getElementById('app').classList.remove('visible');
-    document.getElementById('login-screen').style.display = 'flex';
+    clearAuthSession();
+    const appEl = document.getElementById('app');
+    const loginEl = document.getElementById('login-screen');
+    if (appEl) appEl.classList.remove('visible');
+    if (loginEl) loginEl.style.display = 'flex';
     return { error: 'Sesión expirada. Inicia sesión nuevamente.' };
   }
   return res.json();
@@ -143,11 +210,7 @@ async function doLogin() {
     const data = await api('POST', '/api/auth/login', { usuario: user, contrasena: pass });
 
     if (data && data.ok) {
-      state.currentUser = data;
-
-      try {
-        sessionStorage.setItem('siga_user', JSON.stringify(data));
-      } catch (e) {}
+      persistUserSession(data);
 
       if (err) err.textContent = '';
 
@@ -202,13 +265,7 @@ async function doLogout() {
     window.destroySigyWidget();
   }
 
-  state.currentUser = null;
-  state.tiempoUser = null;
-
-  try {
-    sessionStorage.removeItem('siga_user');
-    sessionStorage.removeItem('siga_tiempo_user');
-  } catch (e) {}
+  clearAuthSession();
 
   document.getElementById('app').classList.remove('visible');
   document.getElementById('login-screen').style.display = 'flex';
@@ -484,12 +541,12 @@ async function loadDashboard() {
     const fraseEl = document.getElementById('frase-dia-text');
     if (fraseEl) fraseEl.textContent = obtenerFraseDelDia();
 
-    const data = await api('GET', '/api/dashboard');
-    if (data.error) return;
+    const data = await api('GET', '/api/dashboard/resumen');
+    if (!data || data.error) return;
 
-    document.getElementById('stat-recuerdos').textContent = data.totalRecuerdos ?? 0;
-    document.getElementById('stat-citas').textContent = data.citasPendientes ?? 0;
-    document.getElementById('stat-razones').textContent = data.totalRazones ?? 0;
+    document.getElementById('stat-recuerdos').textContent = data.totalRecuerdos ?? data.recuerdos ?? 0;
+    document.getElementById('stat-citas').textContent = data.citasPendientes ?? data.citas ?? 0;
+    document.getElementById('stat-razones').textContent = data.totalRazones ?? data.razones ?? 0;
 
     let inicio = null;
     const fechaUser = state.currentUser?.fecha_relacion ? normalizarFecha(state.currentUser.fecha_relacion) : null;
@@ -1415,10 +1472,7 @@ async function vincularDesdePerfil() {
     });
 
     if (data && data.ok) {
-      state.currentUser.pareja_id = data.pareja_id || true;
-      try {
-        sessionStorage.setItem('siga_user', JSON.stringify(state.currentUser));
-      } catch (e) {}
+      persistUserSession({ ...state.currentUser, pareja_id: data.pareja_id || true });
 
       if (msgEl) {
         msgEl.style.color = '#4ade80';
@@ -1470,11 +1524,7 @@ async function guardarPerfil() {
     return;
   }
 
-  state.currentUser = data;
-
-  try {
-    sessionStorage.setItem('siga_user', JSON.stringify(data));
-  } catch (e) {}
+  persistUserSession(data);
 
   actualizarUsuarioSidebar();
   closeModal('modal-perfil');
@@ -1622,7 +1672,6 @@ async function loadCoincidencias() {
   }
 
   container.innerHTML = data.map(c => {
-    const cId = escAttr(c.id || c.fecha);
     if (c.coincide) {
       return `
         <div class="coincidencia-card match">
@@ -2038,9 +2087,9 @@ document.addEventListener('DOMContentLoaded', () => {
   aplicarEstadoSidebar();
 
   try {
-    const saved = sessionStorage.getItem('siga_user');
+    const saved = sessionStorage.getItem('siga_user') || localStorage.getItem('siga_user');
     if (saved) {
-      state.currentUser = JSON.parse(saved);
+      persistUserSession(JSON.parse(saved));
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('app').classList.add('visible');
       actualizarUsuarioSidebar();
@@ -2051,8 +2100,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const me = await api('GET', '/api/auth/me');
     if (me && !me.error && me.id) {
-      state.currentUser = me;
-      try { sessionStorage.setItem('siga_user', JSON.stringify(me)); } catch {}
+      persistUserSession(me);
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('app').classList.add('visible');
       actualizarUsuarioSidebar();
@@ -2071,6 +2119,8 @@ window.aplicarEstadoSidebar = aplicarEstadoSidebar;
 window.toggleSidebar = toggleSidebar;
 window.closeSidebar = closeSidebar;
 window.navigateTo = navigateTo;
+window.loadDashboard = loadDashboard;
+window.loadCalma = loadCalma;
 window.editarRecuerdoSeguro = editarRecuerdoSeguro;
 window.editarCitaSeguro = editarCitaSeguro;
 window.editarPlaylistSeguro = editarPlaylistSeguro;
