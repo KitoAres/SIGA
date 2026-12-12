@@ -4,94 +4,169 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>SIGA</title>
-  <link rel="stylesheet" href="css/style.css?v=siga-v4"/>
+  <link rel="stylesheet" href="css/style.css?v=siga-v5"/>
   <link rel="stylesheet" href="css/sigy.css?v=sigy-14-rojo"/>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'> </text></svg>"/>
-  
-<style>
-  .siga-icon-wrap {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    vertical-align: middle;
-    margin-right: 6px;
-    border-radius: 50%;
-    overflow: hidden;
-    flex-shrink: 0;
-    line-height: 1;
-  }
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💜</text></svg>"/>
 
-  .nav-icon .siga-icon-wrap,
-  .siga-icon-wrap-nav,
-  .siga-icon-wrap-lg,
-  .siga-icon-wrap-xl {
-    margin-right: 0;
-    vertical-align: middle;
-  }
+  <style>
+    .siga-icon-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      margin-right: 6px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      line-height: 1;
+    }
 
-  .siga-chibi-img {
-    width: 34px;
-    height: 34px;
-    object-fit: cover;
-    border-radius: 50%;
-    flex-shrink: 0;
-    transform: scale(1.36);
-    transition: transform 0.22s ease, filter 0.22s ease;
-  }
+    .nav-icon .siga-icon-wrap,
+    .siga-icon-wrap-nav,
+    .siga-icon-wrap-lg,
+    .siga-icon-wrap-xl {
+      margin-right: 0;
+      vertical-align: middle;
+    }
 
-  .siga-chibi-img.siga-icon-nav {
-    width: 34px;
-    height: 34px;
-  }
+    .siga-chibi-img {
+      width: 34px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 50%;
+      flex-shrink: 0;
+      transform: scale(1.36);
+      transition: transform 0.22s ease, filter 0.22s ease;
+    }
 
-  .siga-chibi-img.siga-icon-lg {
-    width: 64px;
-    height: 64px;
-    filter: drop-shadow(0 4px 12px rgba(196, 104, 116, 0.28));
-  }
+    .siga-chibi-img.siga-icon-nav {
+      width: 34px;
+      height: 34px;
+    }
 
-  .stat-icon .siga-chibi-img.siga-icon-lg,
-  .misiones-dashboard-icon .siga-chibi-img.siga-icon-lg {
-    width: 68px;
-    height: 68px;
-  }
+    .siga-chibi-img.siga-icon-lg {
+      width: 64px;
+      height: 64px;
+      filter: drop-shadow(0 4px 12px rgba(196, 104, 116, 0.28));
+    }
 
-  .siga-chibi-img.siga-icon-xl {
-    width: 88px;
-    height: 88px;
-    filter: drop-shadow(0 6px 16px rgba(196, 104, 116, 0.34));
-  }
+    .stat-icon .siga-chibi-img.siga-icon-lg,
+    .misiones-dashboard-icon .siga-chibi-img.siga-icon-lg {
+      width: 68px;
+      height: 68px;
+    }
 
-  .siga-icon:not(.siga-chibi-img) {
-    width: 22px;
-    height: 22px;
-    color: var(--text-secondary, #b8a3a8);
-    flex-shrink: 0;
-    transition: color 0.22s ease, transform 0.22s ease, filter 0.22s ease;
-  }
+    .siga-chibi-img.siga-icon-xl {
+      width: 88px;
+      height: 88px;
+      filter: drop-shadow(0 6px 16px rgba(196, 104, 116, 0.34));
+    }
 
-  .siga-icon-lg:not(.siga-chibi-img) {
-    width: 28px;
-    height: 28px;
-    color: var(--accent-coral, #d98a8c);
-    filter: drop-shadow(0 2px 8px rgba(196, 104, 116, 0.22));
-  }
+    .siga-icon:not(.siga-chibi-img) {
+      width: 22px;
+      height: 22px;
+      color: var(--text-secondary, #b8a3a8);
+      flex-shrink: 0;
+      transition: color 0.22s ease, transform 0.22s ease, filter 0.22s ease;
+    }
 
-  .nav-item:hover .siga-chibi-img,
-  .nav-item.active .siga-chibi-img,
-  .stat-card:hover .siga-chibi-img,
-  .misiones-dashboard-card:hover .siga-chibi-img {
-    transform: scale(1.44);
-    filter: drop-shadow(0 0 8px rgba(217, 138, 140, 0.42));
-  }
+    .siga-icon-lg:not(.siga-chibi-img) {
+      width: 28px;
+      height: 28px;
+      color: var(--accent-coral, #d98a8c);
+      filter: drop-shadow(0 2px 8px rgba(196, 104, 116, 0.22));
+    }
 
-  .nav-item:hover .siga-icon:not(.siga-chibi-img),
-  .nav-item.active .siga-icon:not(.siga-chibi-img),
-  .stat-card:hover .siga-icon:not(.siga-chibi-img),
-  .misiones-dashboard-card .siga-icon:not(.siga-chibi-img) {
-    color: var(--accent-coral, #d98a8c);
-  }
-</style>
+    .nav-item:hover .siga-chibi-img,
+    .nav-item.active .siga-chibi-img,
+    .stat-card:hover .siga-chibi-img,
+    .misiones-dashboard-card:hover .siga-chibi-img {
+      transform: scale(1.44);
+      filter: drop-shadow(0 0 8px rgba(217, 138, 140, 0.42));
+    }
+
+    .nav-item:hover .siga-icon:not(.siga-chibi-img),
+    .nav-item.active .siga-icon:not(.siga-chibi-img),
+    .stat-card:hover .siga-icon:not(.siga-chibi-img),
+    .misiones-dashboard-card .siga-icon:not(.siga-chibi-img) {
+      color: var(--accent-coral, #d98a8c);
+    }
+
+    /* Botón de ocultar/mostrar barra lateral izquierda */
+    .sidebar-header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sidebar-toggle-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid rgba(196, 104, 116, 0.25);
+      background: rgba(196, 104, 116, 0.10);
+      color: var(--text-secondary, #b8a3a8);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.22s ease;
+      flex-shrink: 0;
+    }
+
+    .sidebar-toggle-btn:hover {
+      background: rgba(196, 104, 116, 0.22);
+      color: var(--text-primary, #ede4e6);
+      border-color: rgba(217, 138, 140, 0.45);
+    }
+
+    .sidebar-expand-btn {
+      display: none;
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 1005;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(196, 104, 116, 0.34);
+      background: rgba(24, 18, 21, 0.94);
+      backdrop-filter: blur(10px);
+      color: var(--text-primary, #ede4e6);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.84rem;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: all 0.22s ease;
+    }
+
+    .sidebar-expand-btn:hover {
+      border-color: rgba(217, 138, 140, 0.55);
+      background: rgba(38, 28, 33, 0.98);
+      transform: translateY(-1px);
+    }
+
+    @media (min-width: 769px) {
+      body.sidebar-collapsed .sidebar {
+        transform: translateX(-100%) !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+
+      body.sidebar-collapsed .main-content {
+        left: 0 !important;
+        padding-top: 68px !important;
+      }
+
+      body.sidebar-collapsed .sidebar-expand-btn {
+        display: inline-flex;
+      }
+    }
+  </style>
+</head>
+<body>
 
 <!-- ── LOGIN ─────────────────────────────────── -->
 <div id="login-screen">
@@ -218,16 +293,29 @@
   </button>
   <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
+  <!-- Botón flotante para volver a mostrar la barra lateral en escritorio -->
+  <button type="button" class="sidebar-expand-btn" id="sidebar-expand-btn" onclick="toggleSidebarCollapse()" title="Mostrar barra lateral" aria-label="Mostrar barra lateral">
+    <span>☰</span>
+    <span class="sidebar-expand-label">Menú</span>
+  </button>
+
   <!-- SIDEBAR -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-logo">S<span>I</span>GA</div>
-      <div class="sidebar-tagline">v2.0 · Edición especial</div>
+      <div class="sidebar-header-top">
+        <div>
+          <div class="sidebar-logo">S<span>I</span>GA</div>
+          <div class="sidebar-tagline">v2.0 · Edición especial</div>
+        </div>
+        <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" onclick="toggleSidebarCollapse()" title="Ocultar barra lateral" aria-label="Ocultar barra lateral">
+          <span class="sidebar-toggle-icon">◀</span>
+        </button>
+      </div>
     </div>
 
     <nav class="sidebar-nav">
 
-      <button class="nav-item" onclick="navigateTo('dashboard')">
+      <button class="nav-item active" onclick="navigateTo('dashboard')">
         <span class="nav-icon">✦</span> Dashboard
       </button>
 
@@ -283,8 +371,7 @@
         <span>SIGy</span>
       </button>
 
-      <!-- ÚNICO BOTÓN VISIBLE PARA TODOS -->
-      <button class="nav-item active" onclick="navigateTo('calma')">
+      <button class="nav-item" onclick="navigateTo('calma')">
         <span class="nav-icon">✈️</span>
         <span>Modo avión</span>
       </button>
@@ -310,7 +397,7 @@
   <main class="main-content">
 
     <!-- DASHBOARD -->
-    <section class="page" id="page-dashboard">
+    <section class="page active" id="page-dashboard">
       <div class="page-header">
         <div>
           <h1 class="page-title">Panel <span>de amor</span></h1>
@@ -464,7 +551,7 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Nuestros <span>planes</span></h1>
-          <p class="page-subtitle">Cosas que nos gustaria vivir juntos.</p>
+          <p class="page-subtitle">Cosas que nos gustaría vivir juntos.</p>
         </div>
         <button class="btn-add" onclick="openModal('citas')">+ Nuevo plan</button>
       </div>
@@ -476,7 +563,7 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Nuestra <span>playlist</span></h1>
-          <p class="page-subtitle">Canciones que suenan when pensamos en el otro.</p>
+          <p class="page-subtitle">Canciones que suenan cuando pensamos en el otro.</p>
         </div>
         <button class="btn-add" onclick="openModal('playlist')">+ Agregar canción</button>
       </div>
@@ -643,7 +730,7 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">¿Nos <span>vemos?</span></h1>
-            <p class="page-subtitle">Pon cuándo puedes. Si nuestros horarios coinciden, la pagina web encuentra un momento para vernos.</p>
+            <p class="page-subtitle">Pon cuándo puedes. Si nuestros horarios coinciden, la página web encuentra un momento para vernos.</p>
           </div>
 
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -671,14 +758,14 @@
 
         <div class="tiempo-tab-content" id="tcontent-coin">
           <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:18px;">
-            Aquí solo aparecerán los momentos donde sus horarios hacen match. No verás el horario exacto que puso el ni viceversa, solo el rato en el que coinciden.
+            Aquí solo aparecerán los momentos donde sus horarios hacen match. No verás el horario exacto que puso él ni viceversa, solo el rato en el que coinciden.
           </p>
           <div id="list-coincidencias"></div>
         </div>
       </div>
     </section>
 
-    <!-- MISIONES  SIGA -->
+    <!-- MISIONES SIGA -->
     <section class="page" id="page-eventos">
       <div class="page-header">
         <div>
@@ -706,14 +793,17 @@
       </div>
 
       <div class="eventos-toolbar">
-        <input type="text" id="evento-buscar" placeholder="Buscar misión, pregunta o actividad..." oninput="loadEventos()"/>
+        <input type="text" id="evento-buscar" placeholder="Buscar misión, pregunta o actividad..." oninput="filtrarEventosDebounced()"/>
         <select id="evento-filtro-tipo" onchange="loadEventos()">
           <option value="">Todo</option>
           <option value="pregunta">Preguntas</option>
           <option value="actividad">Actividades</option>
+          <option value="reto">Retos</option>
           <option value="cita">Citas</option>
           <option value="juego">Juegos</option>
           <option value="detalle">Detalles</option>
+          <option value="intimidad">Intimidad</option>
+          <option value="guia">Guías</option>
         </select>
         <select id="evento-filtro-nivel" onchange="loadEventos()">
           <option value="">Cualquier nivel</option>
@@ -791,7 +881,7 @@
       <div class="calma-intro-card modo-avion-intro">
         <div class="calma-intro-icon">✈️</div>
         <div>
-          <h3>Modo avion</h3>
+          <h3>Modo avión</h3>
           <p>
             Modo avión sirve para dejar una señal clara sin dar explicaciones largas.
           </p>
@@ -1056,7 +1146,6 @@
   </div>
 </div>
 
-
 <!-- Modal Buzón: nueva propuesta / reagendar -->
 <div class="modal-overlay" id="modal-propuesta">
   <div class="modal">
@@ -1149,10 +1238,10 @@
   </div>
 </div>
 
-<script src="js/app.js?v=siga-v3"></script>
-<script src="js/icons.js?v=siga-v2"></script>
+<script src="js/app.js?v=siga-v5"></script>
+<script src="js/icons.js?v=siga-v3"></script>
 <script src="js/espacio.js?v=mi-espacio-1"></script>
-<script src="js/eventos.js?v=siga-v3"></script>
+<script src="js/eventos.js?v=siga-v5"></script>
 <script src="js/admin.js?v=siga-v3"></script>
 <script src="js/sigy-widget.js?v=sigy-14"></script>
 <script src="js/sigy-sprites.js?v=sigy-4"></script>
@@ -1216,6 +1305,10 @@
         }
       }
     });
+
+    if (typeof closeSidebar === 'function') {
+      closeSidebar();
+    }
 
     const loaders = {
       dashboard: window.loadDashboard,
@@ -1297,21 +1390,18 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     conectarMenu();
+    if (typeof aplicarEstadoSidebar === 'function') {
+      aplicarEstadoSidebar();
+    }
 
     setTimeout(function () {
       const app = document.getElementById('app');
       const login = document.getElementById('login-screen');
 
-      if (app && app.classList.contains('visible')) {
+      if ((app && app.classList.contains('visible')) || (login && login.style.display === 'none')) {
         window.mostrarSeccionSIGA('dashboard');
-        window.mostrarSeccionSIGA('calma');
       }
-
-      if (login && login.style.display === 'none') {
-        window.mostrarSeccionSIGA('dashboard');
-        window.mostrarSeccionSIGA('calma');
-      }
-    }, 500);
+    }, 300);
   });
 
   const viejoLogin = window.doLogin;
@@ -1325,16 +1415,13 @@
       const app = document.getElementById('app');
       const login = document.getElementById('login-screen');
 
-      if (app && app.classList.contains('visible')) {
+      if ((app && app.classList.contains('visible')) || (login && login.style.display === 'none')) {
+        if (typeof aplicarEstadoSidebar === 'function') {
+          aplicarEstadoSidebar();
+        }
         window.mostrarSeccionSIGA('dashboard');
-        window.mostrarSeccionSIGA('calma');
       }
-
-      if (login && login.style.display === 'none') {
-        window.mostrarSeccionSIGA('dashboard');
-        window.mostrarSeccionSIGA('calma');
-      }
-    }, 300);
+    }, 250);
   };
 })();
 
