@@ -145,7 +145,9 @@ async function obtenerParejaActiva(usuarioId) {
     `SELECT p.id, COALESCE(p.display_name, p.nombre, p.usuario) AS nombre
      FROM usuarios u
      JOIN usuarios p ON p.id::text = u.pareja_id::text
-     WHERE u.id::text = $1 AND p.activo = 1 AND p.eliminado_en IS NULL`,
+     WHERE u.id::text = $1
+       AND p.activo::text IN ('1', 'true', 't')
+       AND p.eliminado_en IS NULL`,
     [String(usuarioId)]
   );
   return r.rows[0] || null;
@@ -170,7 +172,8 @@ router.get('/propuestas/todas', requireAuth, async (req, res) => {
       `UPDATE siga_propuestas_citas
        SET estado = 'vencida'
        WHERE estado IN ('pendiente', 'reagendada')
-         AND fecha < $1
+         AND fecha IS NOT NULL
+         AND fecha::text < $1
          AND (remitente_id::text = $2 OR destinatario_id::text = $2)`,
       [V.hoyISO(), uid]
     );
@@ -346,3 +349,4 @@ router.put('/propuestas/:id/cancelar', requireAuth, async (req, res) => {
 });
 
 module.exports = router;
+ 
