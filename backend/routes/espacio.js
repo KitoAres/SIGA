@@ -73,7 +73,7 @@ router.get('/historial', requireAuth, async (req, res) => {
        FROM espacio_personal_registros e
        LEFT JOIN usuarios u ON u.id::text = e.usuario_id::text
        WHERE e.usuario_id::text = $1
-         AND COALESCE(e.compartido, 0) = 0
+         AND COALESCE(e.compartido::text, 'false') NOT IN ('1', 'true', 't')
        ORDER BY e.creado_en DESC
        LIMIT 20`,
       [usuario_id]
@@ -94,7 +94,7 @@ router.get('/historial', requireAuth, async (req, res) => {
           COALESCE(u.display_name, u.nombre, u.usuario) AS nombre_visible
        FROM espacio_personal_registros e
        LEFT JOIN usuarios u ON u.id::text = e.usuario_id::text
-       WHERE COALESCE(e.compartido, 0) = 1
+       WHERE COALESCE(e.compartido::text, 'false') IN ('1', 'true', 't')
          AND (
            e.usuario_id::text = $1
            OR e.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1)
@@ -119,7 +119,7 @@ router.get('/historial', requireAuth, async (req, res) => {
     console.error('Error GET /api/espacio/historial:', err);
     res.status(500).json({
       ok: false,
-      error: 'Error al cargar Mi espacio.'
+      error: 'Error al cargar Mi espacio: ' + err.message
     });
   }
 });
@@ -130,7 +130,7 @@ router.post('/usar', requireAuth, async (req, res) => {
   const herramienta = validarHerramienta(req.body.herramienta);
   const estado = String(req.body.estado || '').trim().slice(0, 80);
   const mensaje = String(req.body.mensaje || '').trim().slice(0, 600);
-  const compartido = req.body.compartido ? 1 : 0;
+  const compartido = Boolean(req.body.compartido);
 
   if (!mensaje) {
     return res.status(400).json({
@@ -147,7 +147,7 @@ router.post('/usar', requireAuth, async (req, res) => {
   }
 
   try {
-    const puntos = await registrarPuntosEspacio(usuario_id, herramienta, !!compartido);
+    const puntos = await registrarPuntosEspacio(usuario_id, herramienta, compartido);
 
     const insert = await pool.query(
       `INSERT INTO espacio_personal_registros
@@ -179,7 +179,7 @@ router.post('/usar', requireAuth, async (req, res) => {
     console.error('Error POST /api/espacio/usar:', err);
     res.status(500).json({
       ok: false,
-      error: 'Error al guardar herramienta.'
+      error: 'Error al guardar herramienta: ' + err.message
     });
   }
 });
