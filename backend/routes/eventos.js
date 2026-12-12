@@ -231,7 +231,11 @@ router.get('/', requireAuth, async (req, res) => {
           e.activo,
           e.creado_por,
           e.creado_en,
-          CAST(COUNT(ei.id) AS INTEGER) AS total_items,
+          COALESCE((
+            SELECT CAST(COUNT(*) AS INTEGER)
+            FROM evento_items ei
+            WHERE ei.evento_id::text = e.id::text AND ei.activo = 1
+          ), 0) AS total_items,
           COALESCE((
             SELECT CAST(COUNT(*) AS INTEGER)
             FROM misiones_completadas mc
@@ -239,18 +243,16 @@ router.get('/', requireAuth, async (req, res) => {
               AND mc.eliminado_en IS NULL
               AND (mc.usuario_id::text = ? OR mc.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
           ), 0) AS completada_total,
-          (
+          COALESCE((
             SELECT CAST(COUNT(*) AS INTEGER)
             FROM misiones_asignadas ma
             WHERE ma.evento_id::text = e.id::text
               AND ma.pareja_clave = ?
               AND ma.estado = 'asignada'
               AND ma.eliminado_en IS NULL
-          ) AS asignada_sternberg
+          ), 0) AS asignada_sternberg
        FROM eventos_preguntas e
-       LEFT JOIN evento_items ei ON ei.evento_id::text = e.id::text AND ei.activo = 1
        WHERE ${filtros.join(' AND ')}
-       GROUP BY e.id
        ORDER BY
         asignada_sternberg DESC,
         CASE e.nivel
@@ -267,7 +269,7 @@ router.get('/', requireAuth, async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error('Error GET /api/eventos:', err);
-    res.status(500).json({ error: 'Error al cargar misiones' });
+    res.status(500).json({ error: 'Error al cargar misiones: ' + err.message });
   }
 });
 
@@ -302,7 +304,11 @@ router.get('/aleatorio', requireAuth, async (req, res) => {
           COALESCE(e.modo, 'simple') AS modo,
           e.instrucciones,
           e.fuente,
-          CAST(COUNT(ei.id) AS INTEGER) AS total_items,
+          COALESCE((
+            SELECT CAST(COUNT(*) AS INTEGER)
+            FROM evento_items ei
+            WHERE ei.evento_id::text = e.id::text AND ei.activo = 1
+          ), 0) AS total_items,
           COALESCE((
             SELECT CAST(COUNT(*) AS INTEGER)
             FROM misiones_completadas mc
@@ -311,9 +317,7 @@ router.get('/aleatorio', requireAuth, async (req, res) => {
               AND (mc.usuario_id::text = ? OR mc.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
           ), 0) AS completada_total
        FROM eventos_preguntas e
-       LEFT JOIN evento_items ei ON ei.evento_id::text = e.id::text AND ei.activo = 1
        WHERE ${filtros.join(' AND ')}
-       GROUP BY e.id
        ORDER BY RANDOM()
        LIMIT 1`,
       valores
