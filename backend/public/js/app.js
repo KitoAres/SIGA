@@ -191,35 +191,113 @@ function actualizarVisibilidadAdminNav() {
 }
 
 // ── CACHÉ INSTANTÁNEA DE PROGRESO / NIVEL ──────────────────────
-function pintarProgresoEnUI(data) {
-  if (!data) return;
-  const puntos = Number(data.puntos ?? data.puntaje ?? data.total_puntos ?? 0);
-  const nivel = data.nivel ?? (Math.floor(puntos / 100) + 1);
-  const tituloNivel = data.titulo || data.nombre_nivel || `Nivel ${nivel}`;
-  const enNivel = data.progreso_actual ?? (puntos % 100);
-  const metaNivel = data.siguiente_nivel ?? 100;
-  const pct = Math.min(100, Math.max(0, Math.round((enNivel / (metaNivel || 100)) * 100)));
+function normalizarDatosProgreso(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = (raw.progreso && typeof raw.progreso === 'object') ? raw.progreso : raw;
 
-  const elTitulo = $('progreso-nivel-titulo') || $('nivel-titulo') || $('dashboard-nivel-titulo');
-  const elPuntos = $('progreso-puntos') || $('nivel-puntos') || $('dashboard-puntos');
-  const elMeta = $('progreso-siguiente') || $('nivel-siguiente') || $('dashboard-siguiente');
-  const elBarra = $('progreso-barra') || $('nivel-barra') || $('dashboard-progreso-barra');
+  const puntos = Number(
+    d.puntos ?? d.puntos_totales ?? d.total_puntos ?? d.puntaje ?? d.total ?? d.puntos_pareja ?? 0
+  );
 
-  if (elTitulo) elTitulo.textContent = tituloNivel;
-  if (elPuntos) elPuntos.textContent = `${puntos} pts`;
-  if (elMeta) elMeta.textContent = `${enNivel} / ${metaNivel} pts para el siguiente nivel`;
-  if (elBarra) elBarra.style.width = `${pct}%`;
+  const nivelObj = (d.nivel && typeof d.nivel === 'object') ? d.nivel : null;
+  const nivelNum = Number(
+    nivelObj
+      ? (nivelObj.numero ?? nivelObj.nivel ?? nivelObj.level ?? nivelObj.id ?? 1)
+      : (d.nivel ?? d.nivel_numero ?? (Math.floor(puntos / 100) + 1))
+  );
 
-  // Respaldo por si el texto "Cargando progreso..." está en el contenedor padre sin ID propio
-  const dashPage = $('page-dashboard');
-  if (dashPage && dashPage.textContent.includes('Cargando progreso...')) {
-    const walker = document.createTreeWalker(dashPage, NodeFilter.SHOW_TEXT, null);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && node.nodeValue.includes('Cargando progreso...')) {
-        node.nodeValue = node.nodeValue.replace('Cargando progreso...', tituloNivel);
-      }
-    }
+  const nombreCrudo = String(
+    nivelObj
+      ? (nivelObj.nombre ?? nivelObj.titulo ?? nivelObj.name ?? '')
+      : (d.nombre_nivel ?? d.nivel_nombre ?? d.titulo ?? '')
+  ).trim();
+
+  let tituloNivel = `Nivel ${nivelNum}`;
+  if (nombreCrudo) {
+    tituloNivel = /^nivel\b/i.test(nombreCrudo)
+      ? nombreCrudo
+      : `Nivel ${nivelNum} — ${nombreCrudo}`;
+  }
+
+  const minNivel = Number(d.min_nivel ?? d.nivel_min ?? nivelObj?.min ?? nivelObj?.puntos_min ?? 0);
+  const maxNivel = Number(
+    d.siguiente_nivel ?? d.meta_nivel ?? d.nivel_max ?? nivelObj?.max ?? nivelObj?.puntos_max ?? nivelObj?.siguiente ?? 100
+  );
+
+  let enNivel, metaNivel, pct;
+  if (d.progreso_actual !== undefined && d.progreso_actual !== null) {
+    enNivel = Number(d.progreso_actual);
+    metaNivel = maxNivel || 100;
+    pct = Math.min(100, Math.max(0, Math.round((enNivel / metaNivel) * 100)));
+  } else {
+    enNivel = puntos;
+    metaNivel = maxNivel > 0 ? maxNivel : 100;
+    const rango = Math.max(1, metaNivel - minNivel);
+    const avance = Math.max(0, puntos - minNivel);
+    pct = Math.min(100, Math.max(0, Math.round((avance / rango) * 100)));
+  }
+
+  const completadas = d.completadas ?? d.misiones_completadas ?? d.total_completadas;
+  const hoy = d.hoy ?? d.completadas_hoy;
+
+  return {
+    puntos,
+    nivel: nivelNum,
+    titulo: tituloNivel,
+    enNivel,
+    metaNivel,
+    pct,
+    completadas: completadas !== undefined ? Number(completadas) : null,
+    hoy: hoy !== undefined ? Number(hoy) : null
+  };
+}
+
+function pintarProgresoEnUI(raw) {
+  const info = normalizarDatosProgreso(raw);
+  if (!info) return;
+
+  const dashCard = document.querySelector('.misiones-dashboard-card');
+
+  const elTitulo =
+    $('progreso-nivel-titulo') ||
+    $('nivel-titulo') ||
+    $('dashboard-nivel-titulo') ||
+    (dashCard && dashCard.querySelector('.misiones-dashboard-title'));
+
+  const elSub =
+    $('progreso-nivel-sub') ||
+    $('dashboard-nivel-sub') ||
+    (dashCard && dashCard.querySelector('.misiones-dashboard-sub'));
+
+  const elPuntos =
+    $('progreso-puntos') ||
+    $('nivel-puntos') ||
+    $('dashboard-puntos') ||
+    (dashCard && dashCard.querySelector('.misiones-dashboard-points'));
+
+  const elBarra =
+    $('progreso-barra') ||
+    $('nivel-barra') ||
+    $('dashboard-progreso-barra') ||
+    (dashCard && dashCard.querySelector('.misiones-progress-bar'));
+
+  const elMeta =
+    $('progreso-siguiente') ||
+    $('nivel-siguiente') ||
+    $('dashboard-siguiente') ||
+    (dashCard && dashCard.querySelector('.misiones-dashboard-footer span'));
+
+  if (elTitulo) elTitulo.textContent = `✨ ${info.titulo}`;
+  if (elSub && info.completadas !== null) {
+    elSub.textContent = `${info.completadas} misiones cumplidas${info.hoy !== null ? ` · ${info.hoy} hoy` : ''}`;
+  }
+  if (elPuntos) elPuntos.textContent = `${info.puntos} pts`;
+  if (elBarra) elBarra.style.width = `${info.pct}%`;
+  if (elMeta) {
+    const faltan = Math.max(0, info.metaNivel - info.enNivel);
+    elMeta.textContent = faltan > 0
+      ? `${info.enNivel} / ${info.metaNivel} pts · faltan ${faltan}`
+      : `${info.puntos} pts · ¡Nivel máximo alcanzado!`;
   }
 }
 
@@ -228,7 +306,12 @@ function hidratarProgresoDesdeCache() {
     const uid = state.currentUser?.id || 'default';
     const raw = localStorage.getItem('siga_progreso_' + uid);
     if (raw) {
-      pintarProgresoEnUI(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      if (JSON.stringify(parsed).includes('[object Object]')) {
+        localStorage.removeItem('siga_progreso_' + uid);
+        return;
+      }
+      pintarProgresoEnUI(parsed);
     }
   } catch {}
 }
@@ -238,23 +321,18 @@ async function sincronizarProgresoRapido() {
   hidratarProgresoDesdeCache();
 
   try {
-    if (typeof cargarProgresoGlobal === 'function') {
-      await cargarProgresoGlobal();
-      return;
-    }
-
     const res = await api('GET', '/api/eventos/progreso');
-    const prog = res?.progreso || res;
-    if (prog && typeof prog === 'object' && !prog.skipped && !prog.error) {
-      pintarProgresoEnUI(prog);
+    if (res && !res.skipped && !res.error) {
+      pintarProgresoEnUI(res);
       try {
         const uid = state.currentUser?.id || 'default';
-        localStorage.setItem('siga_progreso_' + uid, JSON.stringify(prog));
+        localStorage.setItem('siga_progreso_' + uid, JSON.stringify(res));
       } catch {}
+    } else if (typeof cargarProgresoGlobal === 'function') {
+      await cargarProgresoGlobal();
     }
   } catch (err) {
     console.warn('Error cargando progreso:', err);
-    pintarProgresoEnUI({ puntos: 0, titulo: 'Nivel 1 · Inicio', progreso_actual: 0, siguiente_nivel: 100 });
   }
 }
 window.sincronizarProgresoRapido = sincronizarProgresoRapido;
