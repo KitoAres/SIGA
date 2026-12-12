@@ -190,6 +190,75 @@ function actualizarVisibilidadAdminNav() {
   } catch {}
 }
 
+// ── CACHÉ INSTANTÁNEA DE PROGRESO / NIVEL ──────────────────────
+function pintarProgresoEnUI(data) {
+  if (!data) return;
+  const puntos = Number(data.puntos ?? data.puntaje ?? data.total_puntos ?? 0);
+  const nivel = data.nivel ?? (Math.floor(puntos / 100) + 1);
+  const tituloNivel = data.titulo || data.nombre_nivel || `Nivel ${nivel}`;
+  const enNivel = data.progreso_actual ?? (puntos % 100);
+  const metaNivel = data.siguiente_nivel ?? 100;
+  const pct = Math.min(100, Math.max(0, Math.round((enNivel / (metaNivel || 100)) * 100)));
+
+  const elTitulo = $('progreso-nivel-titulo') || $('nivel-titulo') || $('dashboard-nivel-titulo');
+  const elPuntos = $('progreso-puntos') || $('nivel-puntos') || $('dashboard-puntos');
+  const elMeta = $('progreso-siguiente') || $('nivel-siguiente') || $('dashboard-siguiente');
+  const elBarra = $('progreso-barra') || $('nivel-barra') || $('dashboard-progreso-barra');
+
+  if (elTitulo) elTitulo.textContent = tituloNivel;
+  if (elPuntos) elPuntos.textContent = `${puntos} pts`;
+  if (elMeta) elMeta.textContent = `${enNivel} / ${metaNivel} pts para el siguiente nivel`;
+  if (elBarra) elBarra.style.width = `${pct}%`;
+
+  // Respaldo por si el texto "Cargando progreso..." está en el contenedor padre sin ID propio
+  const dashPage = $('page-dashboard');
+  if (dashPage && dashPage.textContent.includes('Cargando progreso...')) {
+    const walker = document.createTreeWalker(dashPage, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.includes('Cargando progreso...')) {
+        node.nodeValue = node.nodeValue.replace('Cargando progreso...', tituloNivel);
+      }
+    }
+  }
+}
+
+function hidratarProgresoDesdeCache() {
+  try {
+    const uid = state.currentUser?.id || 'default';
+    const raw = localStorage.getItem('siga_progreso_' + uid);
+    if (raw) {
+      pintarProgresoEnUI(JSON.parse(raw));
+    }
+  } catch {}
+}
+
+async function sincronizarProgresoRapido() {
+  if (!sessionStorage.getItem('siga_token')) return;
+  hidratarProgresoDesdeCache();
+
+  try {
+    if (typeof cargarProgresoGlobal === 'function') {
+      await cargarProgresoGlobal();
+      return;
+    }
+
+    const res = await api('GET', '/api/eventos/progreso');
+    const prog = res?.progreso || res;
+    if (prog && typeof prog === 'object' && !prog.skipped && !prog.error) {
+      pintarProgresoEnUI(prog);
+      try {
+        const uid = state.currentUser?.id || 'default';
+        localStorage.setItem('siga_progreso_' + uid, JSON.stringify(prog));
+      } catch {}
+    }
+  } catch (err) {
+    console.warn('Error cargando progreso:', err);
+    pintarProgresoEnUI({ puntos: 0, titulo: 'Nivel 1 · Inicio', progreso_actual: 0, siguiente_nivel: 100 });
+  }
+}
+window.sincronizarProgresoRapido = sincronizarProgresoRapido;
+
 // ── LOGIN / LOGOUT ─────────────────────────────────────────────
 async function doLogin() {
   const usuario = $('login-user').value.trim();
@@ -419,31 +488,51 @@ function comprobarAniversario(diasTotales) {
   }
 }
 
+let dashboardLoadEnCurso = null;
+
 async function loadDashboard() {
-  try {
-    const data = await api('GET', '/api/dashboard/resumen');
+  if (!sessionStorage.getItem('siga_token')) return;
 
-    $('stat-dias').textContent      = data.dias      ?? '—';
-    $('stat-recuerdos').textContent = data.recuerdos ?? '—';
-    $('stat-citas').textContent     = data.citas     ?? '—';
-    $('stat-razones').textContent   = data.razones   ?? '—';
+  // Evita disparar 4 llamadas seguidas al mismo endpoint
+  if (dashboardLoadEnCurso) return dashboardLoadEnCurso;
 
-    comprobarAniversario(data.dias || 0);
-  } catch {
-    if (state.currentUser) {
-      const welcomeMsg = $('welcome-msg');
-      if (welcomeMsg) {
-        const nombreUsuario = state.currentUser.display_name || state.currentUser.nombre || state.currentUser.usuario;
-        welcomeMsg.textContent = `¡Hola de nuevo, ${nombreUsuario}! ♡`;
-      }
-    }
-  }
-
+  // Pinta frase y última caché de puntaje al instante (0 ms)
   cargarFraseDelDia();
-  await cargarAvisoMatchDashboard();
-  if (typeof cargarProgresoGlobal === 'function' && sessionStorage.getItem('siga_token')) {
-    await cargarProgresoGlobal();
-  }
+  hidratarProgresoDesdeCache();
+
+  dashboardLoadEnCurso = (async () => {
+    try {
+      const cargarResumen = async () => {
+        try {
+          const data = await api('GET', '/api/dashboard/resumen');
+          if ($('stat-dias'))      $('stat-dias').textContent      = data.dias      ?? '—';
+          if ($('stat-recuerdos')) $('stat-recuerdos').textContent = data.recuerdos ?? '—';
+          if ($('stat-citas'))     $('stat-citas').textContent     = data.citas     ?? '—';
+          if ($('stat-razones'))   $('stat-razones').textContent   = data.razones   ?? '—';
+          comprobarAniversario(data.dias || 0);
+        } catch {
+          if (state.currentUser) {
+            const welcomeMsg = $('welcome-msg');
+            if (welcomeMsg) {
+              const nombreUsuario = state.currentUser.display_name || state.currentUser.nombre || state.currentUser.usuario;
+              welcomeMsg.textContent = `¡Hola de nuevo, ${nombreUsuario}! ♡`;
+            }
+          }
+        }
+      };
+
+      // Todo en paralelo: resumen, progreso (nivel/puntos) y match de tiempo a la vez
+      await Promise.allSettled([
+        cargarResumen(),
+        sincronizarProgresoRapido(),
+        cargarAvisoMatchDashboard()
+      ]);
+    } finally {
+      dashboardLoadEnCurso = null;
+    }
+  })();
+
+  return dashboardLoadEnCurso;
 }
 
 function cargarFraseDelDia() {
@@ -593,7 +682,6 @@ function editarRecuerdoSeguro(id) {
     item.titulo || '',
     item.descripcion || '',
     normalizarFecha(item.fecha),
-    // Las fotos de evidencia (base64) se conservan aparte; no se editan como URL
     (item.imagen_url && !String(item.imagen_url).startsWith('data:')) ? item.imagen_url : '',
     item.enlace_url || ''
   );
@@ -667,7 +755,7 @@ async function loadPlaylist() {
           const trackId = s.enlace.split('track/')[1].split('?')[0];
           reproductorHTML = `
             <div style="margin-top: 12px; width: 100%;">
-              <iframe style="border-radius:8px" src="https://open.spotify.com/embed/track/${trackId}?utm_source=generator&theme=0" width="100%" height="80" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+              <iframe style="border-radius:8px" src="https://open.spotify.com/embed/track/${trackId}?utm_source=generator&theme=0" width="100%" height="80" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
             </div>
           `;
         } else if (s.enlace.includes('youtube.com') || s.enlace.includes('youtu.be')) {
@@ -1508,8 +1596,7 @@ async function loginTiempo() {
     if ($('tiempo-badge-nombre')) $('tiempo-badge-nombre').textContent = data.nombre || slug;
     if ($('t-pass')) $('t-pass').value = '';
 
-    await loadDisponibilidades();
-    await loadCoincidencias();
+    await Promise.all([loadDisponibilidades(), loadCoincidencias()]);
   } catch {
     if (errEl) errEl.textContent = 'No se pudo conectar con el servidor.';
   }
@@ -1730,9 +1817,7 @@ async function guardarDisponibilidad() {
     toast(tiempoState.editandoId ? '✓ Disponibilidad actualizada' : '✓ Disponibilidad guardada');
     closeModal('modal-tiempo');
     tiempoState.editandoId = null;
-    await loadDisponibilidades();
-    await loadCoincidencias();
-    await loadDashboard();
+    await Promise.all([loadDisponibilidades(), loadCoincidencias(), loadDashboard()]);
   } catch {
     toast('Error al guardar disponibilidad.');
   }
@@ -1743,8 +1828,7 @@ async function eliminarDisponibilidad(id) {
   try {
     await api('DELETE', '/api/tiempo/disponibilidad/' + encodeURIComponent(id), { usuario_id: String(tiempoState.usuarioId) });
     toast('Eliminado correctamente.');
-    await loadDisponibilidades();
-    await loadCoincidencias();
+    await Promise.all([loadDisponibilidades(), loadCoincidencias()]);
   } catch {
     toast('Error al eliminar.');
   }
@@ -1839,9 +1923,6 @@ document.addEventListener('DOMContentLoaded', actualizarVisibilidadAdminNav);
 window.mostrarPanelAdminSiCorresponde = actualizarVisibilidadAdminNav;
 
 // ── BUZÓN DE SOLICITUDES DE CITAS ───────────────────────────────
-// Flujo: una persona propone → la otra acepta, rechaza o reagenda.
-// Si se reagenda, el turno vuelve a quien propuso. Al aceptar, se crea
-// automáticamente el plan en "Nuestros planes".
 const ESTADOS_PROPUESTA = {
   pendiente:  { color: '#ffca28', texto: 'Pendiente' },
   reagendada: { color: '#7aaef0', texto: 'Reagendada' },
