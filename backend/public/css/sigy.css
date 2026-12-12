@@ -1,10 +1,14 @@
 /* ======================================================
-   SIGy CSS v12 ✨
-   Sprite real limpio.
-   Sin bloque morado viejo detrás.
-   Respuesta sin cortarse.
-   Programar esto fue sufrir, pero con amor.
+   SIGy CSS v15 ✨
+   Paleta armónica suave (Terracota / Rosa antigua + Obsidiana cálida).
+   Sprite real limpio, arrastrable y sin cortes de respuesta.
    ====================================================== */
+
+:root {
+  --sigy-rojo: #c46874;
+  --sigy-rojo-oscuro: #9e4b57;
+  --sigy-coral: #d98a8c;
+}
 
 #sigy-widget {
   position: fixed;
@@ -18,7 +22,9 @@
   width: 96px;
   height: 116px;
 
-  will-change: left, top, transform;
+  will-change: left, top !important;
+  transform: none !important;
+  filter: none !important;
   pointer-events: auto;
 }
 
@@ -37,14 +43,14 @@
   padding: 12px 14px;
   border-radius: 18px 18px 4px 18px;
 
-  background: rgba(58, 20, 28, 0.97);
-  color: rgba(255, 255, 255, 0.94);
+  background: rgba(28, 20, 24, 0.96);
+  color: var(--text-primary, #ede4e6);
 
   font-size: 0.82rem;
   line-height: 1.38;
 
-  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(196, 104, 116, 0.26) !important;
 
   opacity: 0;
   transform: translateY(10px) scale(0.96);
@@ -62,8 +68,6 @@
 
 /* ======================================================
    BOTÓN / BURBUJA
-   Aquí estaba el bloque morado viejo.
-   Ahora queda transparente.
    ====================================================== */
 
 #sigy-burbuja {
@@ -77,7 +81,12 @@
   background: transparent !important;
   box-shadow: none !important;
 
-  cursor: pointer !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab !important;
 
   display: flex !important;
   flex-direction: column !important;
@@ -94,6 +103,23 @@
 #sigy-burbuja:hover {
   transform: translateY(-4px) scale(1.03) !important;
   box-shadow: none !important;
+}
+
+#sigy-burbuja img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.sigy-arrastrando {
+  transition: none !important;
+}
+
+.sigy-arrastrando #sigy-burbuja {
+  cursor: grabbing !important;
+  transform: scale(1.08) rotate(-3deg) !important;
+  animation: none !important;
+  filter: none !important;
 }
 
 .sigy-caminando #sigy-burbuja {
@@ -156,11 +182,16 @@
   transition: 0.22s ease;
 }
 
-/* Oculta partes del SIGy viejo por si quedan en el DOM */
 .sigy-ojos,
 .sigy-boca,
 .sigy-mejillas {
   display: none !important;
+}
+
+.sigy-sprite-img,
+.sigy-intro-sprite,
+#sigy-burbuja img {
+  filter: none !important;
 }
 
 .sigy-sprite-img {
@@ -171,18 +202,17 @@
   pointer-events: none !important;
   user-select: none !important;
 
-  filter: none !important;
   animation: sigySpriteRespira 2.8s ease-in-out infinite;
 }
 
 .sigy-nombre {
   font-size: 0.74rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--text-primary, #ede4e6);
 
   margin-top: -6px;
 
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
@@ -191,21 +221,21 @@
    ====================================================== */
 
 #sigy-panel {
-  position: absolute;
+  position: fixed !important;
   right: 0;
   bottom: 124px;
 
   width: 360px;
-  max-width: calc(100vw - 34px);
-  max-height: calc(100vh - 120px);
+  max-width: calc(100vw - 20px) !important;
+  max-height: calc(100vh - 90px) !important;
 
-  background: rgba(44, 16, 22, 0.97);
-  color: #fff;
+  background: rgba(22, 16, 19, 0.96);
+  color: var(--text-primary, #ede4e6);
 
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 26px;
+  border: 1px solid rgba(196, 104, 116, 0.24) !important;
+  border-radius: 24px;
 
-  box-shadow: 0 28px 75px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.45);
   padding: 16px;
 
   opacity: 0;
@@ -215,8 +245,8 @@
 
   backdrop-filter: blur(16px);
 
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
 }
 
 #sigy-panel.visible {
@@ -235,12 +265,13 @@
 
 .sigy-title {
   font-size: 1rem;
-  font-weight: 900;
+  font-weight: 700;
+  color: var(--text-primary, #ede4e6);
 }
 
 .sigy-subtitle {
   font-size: 0.78rem;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--text-secondary, #b8a3a8);
   margin-top: 3px;
   line-height: 1.35;
 }
@@ -249,17 +280,22 @@
   width: 30px !important;
   height: 30px !important;
 
-  border: none !important;
+  border: 1px solid rgba(196, 104, 116, 0.2) !important;
   border-radius: 999px !important;
 
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #fff !important;
+  background: rgba(196, 104, 116, 0.12) !important;
+  color: var(--text-primary, #ede4e6) !important;
 
   cursor: pointer !important;
-  font-size: 1.1rem !important;
+  font-size: 1.05rem !important;
 
   padding: 0 !important;
   margin: 0 !important;
+  transition: background 0.2s ease !important;
+}
+
+#sigy-cerrar:hover {
+  background: rgba(196, 104, 116, 0.24) !important;
 }
 
 /* ======================================================
@@ -274,13 +310,13 @@
 }
 
 #sigy-widget .sigy-ayudas button {
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: rgba(255, 255, 255, 0.90) !important;
+  border: 1px solid rgba(196, 104, 116, 0.18) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--text-secondary, #b8a3a8) !important;
 
   border-radius: 999px !important;
 
-  padding: 8px 12px !important;
+  padding: 7px 12px !important;
   font-size: 0.74rem !important;
 
   cursor: pointer !important;
@@ -292,10 +328,12 @@
 }
 
 #sigy-widget .sigy-ayudas button:hover,
-#sigy-widget .sigy-ayudas button.active {
-  background: rgba(254, 182, 190, 0.30) !important;
-  border-color: rgba(254, 182, 190, 0.75) !important;
-  color: #fff !important;
+#sigy-widget .sigy-ayudas button.active,
+.sigy-ayudas button.active,
+.sigy-ayudas button:hover {
+  background: rgba(196, 104, 116, 0.22) !important;
+  border-color: rgba(217, 138, 140, 0.55) !important;
+  color: var(--text-primary, #ede4e6) !important;
 }
 
 /* ======================================================
@@ -308,23 +346,28 @@
 
   resize: vertical;
 
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(196, 104, 116, 0.18);
   outline: none;
 
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
 
-  color: #fff;
+  color: var(--text-primary, #ede4e6);
 
   padding: 12px;
 
   font-family: inherit;
   font-size: 0.87rem;
   line-height: 1.45;
+  transition: border-color 0.2s ease;
+}
+
+#sigy-input:focus {
+  border-color: rgba(196, 104, 116, 0.48);
 }
 
 #sigy-input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--text-muted, #7d686e);
 }
 
 /* ======================================================
@@ -339,213 +382,41 @@
 
 #sigy-enviar,
 #sigy-limpiar {
-  border: none !important;
   border-radius: 999px !important;
-
   padding: 10px 14px !important;
-
   cursor: pointer !important;
-
-  font-weight: 800 !important;
+  font-weight: 600 !important;
   font-size: 0.82rem !important;
-
   margin: 0 !important;
+  transition: opacity 0.2s ease, transform 0.2s ease !important;
 }
 
 #sigy-enviar {
-  background: linear-gradient(135deg, #fca5a5, #ef4444) !important;
-  color: #3d0a12 !important;
+  background: linear-gradient(135deg, #c46874, #a34e5a) !important;
+  color: #fdf6f7 !important;
+  border: none !important;
   flex: 1;
 }
 
+#sigy-enviar:hover {
+  opacity: 0.92 !important;
+  transform: translateY(-1px);
+}
+
 #sigy-limpiar {
-  background: rgba(255, 255, 255, 0.10) !important;
-  color: #fff !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(196, 104, 116, 0.18) !important;
+  color: var(--text-secondary, #b8a3a8) !important;
+}
+
+#sigy-limpiar:hover {
+  color: var(--text-primary, #ede4e6) !important;
+  background: rgba(255, 255, 255, 0.09) !important;
 }
 
 /* ======================================================
    RESPUESTA
-   Este bloque evita que se corte.
    ====================================================== */
-
-#sigy-respuesta {
-  display: block !important;
-  box-sizing: border-box !important;
-
-  margin-top: 14px !important;
-  padding: 14px 16px !important;
-
-  border-radius: 16px !important;
-
-  background: rgba(255, 255, 255, 0.07) !important;
-  color: rgba(255, 255, 255, 0.92) !important;
-
-  font-size: 14px !important;
-  line-height: 1.55 !important;
-
-  min-height: 70px !important;
-  height: auto !important;
-  max-height: none !important;
-
-  overflow: visible !important;
-
-  white-space: normal !important;
-  word-break: normal !important;
-  overflow-wrap: break-word !important;
-}
-
-#sigy-respuesta span {
-  display: block !important;
-
-  white-space: pre-wrap !important;
-  word-break: normal !important;
-  overflow-wrap: break-word !important;
-
-  line-height: 1.55 !important;
-
-  max-height: none !important;
-  overflow: visible !important;
-}
-
-/* ======================================================
-   SCROLL BONITO DEL PANEL
-   ====================================================== */
-
-#sigy-panel::-webkit-scrollbar,
-#sigy-respuesta::-webkit-scrollbar {
-  width: 6px;
-}
-
-#sigy-panel::-webkit-scrollbar-thumb,
-#sigy-respuesta::-webkit-scrollbar-thumb {
-  background: rgba(255, 150, 160, 0.45);
-  border-radius: 999px;
-}
-
-#sigy-panel::-webkit-scrollbar-track,
-#sigy-respuesta::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-/* ======================================================
-   ANIMACIONES
-   ====================================================== */
-
-@keyframes sigySpriteRespira {
-  0% {
-    transform: translateY(0) scale(1);
-  }
-
-  50% {
-    transform: translateY(-4px) scale(1.025);
-  }
-
-  100% {
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes sigyCaminataSuave {
-  0%, 100% {
-    transform: translateY(0) rotate(0deg);
-  }
-
-  25% {
-    transform: translateY(-4px) rotate(-2deg);
-  }
-
-  50% {
-    transform: translateY(0) rotate(0deg);
-  }
-
-  75% {
-    transform: translateY(-4px) rotate(2deg);
-  }
-}
-
-@keyframes sigyMiniHeart {
-  0%, 75%, 100% {
-    opacity: 0;
-    transform: translateY(4px) scale(0.6);
-  }
-
-  82% {
-    opacity: 1;
-    transform: translateY(-6px) scale(1);
-  }
-
-  92% {
-    opacity: 0.2;
-    transform: translateY(-16px) scale(1.2);
-  }
-}
-
-@keyframes sigyHeartPop {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0) scale(0.6);
-  }
-
-  15% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate(var(--sigy-heart-x), -90px) scale(1.4) rotate(18deg);
-  }
-}
-
-/* ======================================================
-   RESPONSIVE
-   ====================================================== */
-
-@media (max-width: 560px) {
-  #sigy-widget {
-    width: 88px;
-    height: 108px;
-  }
-
-  #sigy-burbuja {
-    width: 88px !important;
-    height: 108px !important;
-  }
-
-  .sigy-carita,
-  .sigy-sprite-box {
-    width: 104px !important;
-    height: 104px !important;
-  }
-
-  .sigy-sprite-img {
-    width: 126px !important;
-    height: 126px !important;
-  }
-
-  #sigy-panel {
-    width: calc(100vw - 28px);
-    right: 0;
-    bottom: 116px;
-    max-height: calc(100vh - 130px);
-  }
-
-  .sigy-globo {
-    width: 230px;
-    right: 0;
-    bottom: 112px;
-  }
-}
-
-/* ======================================================
-   FIX DEFINITIVO SIGy respuesta v13
-   La respuesta no se corta: tiene scroll interno real.
-   ====================================================== */
-
-#sigy-panel {
-  max-height: calc(100vh - 90px) !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-}
 
 #sigy-respuesta {
   display: block !important;
@@ -556,8 +427,9 @@
   padding: 14px 16px !important;
 
   border-radius: 16px !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  color: rgba(255, 255, 255, 0.92) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(196, 104, 116, 0.14) !important;
+  color: var(--text-primary, #ede4e6) !important;
 
   font-size: 14px !important;
   line-height: 1.55 !important;
@@ -582,17 +454,84 @@
   line-height: 1.55 !important;
 }
 
+/* ======================================================
+   SCROLL BONITO DEL PANEL
+   ====================================================== */
+
+#sigy-panel::-webkit-scrollbar,
 #sigy-respuesta::-webkit-scrollbar {
   width: 6px !important;
 }
 
+#sigy-panel::-webkit-scrollbar-thumb,
 #sigy-respuesta::-webkit-scrollbar-thumb {
-  background: rgba(255, 150, 160, 0.55) !important;
+  background: rgba(196, 104, 116, 0.4) !important;
   border-radius: 999px !important;
 }
 
+#sigy-panel::-webkit-scrollbar-track,
 #sigy-respuesta::-webkit-scrollbar-track {
   background: transparent !important;
+}
+
+/* ======================================================
+   ANIMACIONES
+   ====================================================== */
+
+@keyframes sigySpriteRespira {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.025);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sigyCaminataSuave {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(0) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+
+@keyframes sigyMiniHeart {
+  0%, 75%, 100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.6);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1);
+  }
+  92% {
+    opacity: 0.2;
+    transform: translateY(-16px) scale(1.2);
+  }
+}
+
+@keyframes sigyHeartPop {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sigy-heart-x), -90px) scale(1.4) rotate(18deg);
+  }
 }
 
 /* ======================================================
@@ -612,7 +551,6 @@
   margin: 0 auto;
 }
 
-/* Columna sprite */
 .sigy-intro-sprite-col {
   flex-shrink: 0;
   display: flex;
@@ -632,12 +570,12 @@
 .sigy-intro-globo {
   width: 180px;
   padding: 10px 14px;
-  background: rgba(58, 20, 28, 0.95);
-  border: 1px solid rgba(235, 80, 95, 0.25);
+  background: rgba(28, 20, 24, 0.95);
+  border: 1px solid rgba(196, 104, 116, 0.25);
   border-radius: 14px 14px 14px 4px;
   font-size: 0.8rem;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--text-primary, #ede4e6);
   text-align: center;
   opacity: 0;
   transform: translateY(6px);
@@ -649,7 +587,6 @@
   transform: translateY(0);
 }
 
-/* Columna de contenido */
 .sigy-intro-content {
   flex: 1;
   display: flex;
@@ -663,9 +600,9 @@
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--sigy-rojo);
-  background: rgba(235, 80, 95, 0.1);
-  border: 1px solid rgba(235, 80, 95, 0.2);
+  color: var(--sigy-coral);
+  background: rgba(196, 104, 116, 0.12);
+  border: 1px solid rgba(196, 104, 116, 0.24);
   padding: 4px 12px;
   border-radius: 999px;
   width: fit-content;
@@ -675,24 +612,23 @@
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 2.4rem;
   font-weight: 400;
-  color: var(--text-primary);
+  color: var(--text-primary, #ede4e6);
   line-height: 1.2;
   margin: 0;
 }
 
 .sigy-intro-titulo span {
-  color: var(--sigy-rojo);
+  color: var(--sigy-coral);
   font-style: italic;
 }
 
 .sigy-intro-desc {
   font-size: 0.96rem;
-  color: var(--text-secondary);
+  color: var(--text-secondary, #b8a3a8);
   line-height: 1.7;
   margin: 0;
 }
 
-/* Cards de capacidades */
 .sigy-intro-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -703,16 +639,16 @@
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(235, 80, 95, 0.12);
+  background: rgba(24, 18, 21, 0.85);
+  border: 1px solid rgba(196, 104, 116, 0.16);
   border-radius: 12px;
   padding: 14px 16px;
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 
 .sigy-intro-card:hover {
-  border-color: rgba(235, 80, 95, 0.28);
-  background: rgba(235, 80, 95, 0.05);
+  border-color: rgba(217, 138, 140, 0.34);
+  background: rgba(196, 104, 116, 0.07);
 }
 
 .sigy-intro-card-icon {
@@ -730,22 +666,22 @@
 .sigy-intro-card strong {
   font-size: 0.88rem;
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--text-primary, #ede4e6);
 }
 
 .sigy-intro-card span {
   font-size: 0.8rem;
-  color: var(--text-secondary);
+  color: var(--text-secondary, #b8a3a8);
   line-height: 1.4;
 }
 
 .sigy-intro-nota {
   font-size: 0.78rem;
-  color: var(--text-muted);
+  color: var(--text-muted, #7d686e);
   line-height: 1.6;
   padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.02);
-  border-left: 2px solid rgba(235, 80, 95, 0.2);
+  background: rgba(255, 255, 255, 0.025);
+  border-left: 2px solid rgba(196, 104, 116, 0.35);
   border-radius: 0 8px 8px 0;
   margin: 0;
 }
@@ -754,29 +690,32 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(135deg, var(--sigy-rojo), var(--sigy-rojo-oscuro));
-  color: #fff;
+  background: linear-gradient(135deg, #c46874, #a34e5a);
+  color: #fdf6f7;
   border: none;
   border-radius: 12px;
   padding: 14px 28px;
   font-size: 0.95rem;
   font-weight: 500;
   cursor: pointer;
+  box-shadow: 0 8px 24px rgba(196, 104, 116, 0.2);
   transition: opacity 0.2s ease, transform 0.2s ease;
   width: fit-content;
 }
 
 .sigy-intro-cta:hover {
-  opacity: 0.88;
+  opacity: 0.92;
   transform: translateY(-1px);
 }
 
-/* Nav item accent para SIGy */
 .nav-sigy {
-  color: var(--sigy-rojo) !important;
+  color: var(--sigy-coral) !important;
 }
 
-/* Responsive */
+/* ======================================================
+   RESPONSIVE (Móvil / Tablet)
+   ====================================================== */
+
 @media (max-width: 640px) {
   .sigy-intro-wrap {
     flex-direction: column;
@@ -803,75 +742,31 @@
   }
 }
 
-/* ======================================================
-   SIGy v14 — Arrastrable (dedo / mouse), cómodo en
-   celular y con color original limpio (sin filtros)
-   ====================================================== */
-:root {
-  --sigy-rojo: #ef4d5a;
-  --sigy-rojo-oscuro: #b91c2c;
-}
-
-/* Arrastre */
-#sigy-burbuja {
-  touch-action: none !important;      /* el dedo mueve a SIGy, no la página */
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  -webkit-touch-callout: none !important;
-  -webkit-tap-highlight-color: transparent;
-  cursor: grab !important;
-}
-#sigy-burbuja img {
-  pointer-events: none;
-  -webkit-user-drag: none;
-  user-select: none;
-}
-.sigy-arrastrando {
-  transition: none !important;
-}
-.sigy-arrastrando #sigy-burbuja {
-  cursor: grabbing !important;
-  transform: scale(1.08) rotate(-3deg) !important;
-  animation: none !important;
-  filter: none !important;
-}
-
-/* Color original limpio del personaje (sprites y presentación) */
-.sigy-sprite-img,
-.sigy-intro-sprite,
-#sigy-burbuja img {
-  filter: none !important;
-}
-
-/* Panel: posición calculada desde JS para que nunca se salga de la pantalla */
-#sigy-panel {
-  position: fixed !important;
-  width: 360px;
-  max-width: calc(100vw - 20px) !important;
-  border-color: rgba(239, 77, 90, 0.28) !important;
-}
-#sigy-enviar {
-  background: linear-gradient(135deg, #f87171, #dc2626) !important;
-  color: #fff !important;
-  border: none !important;
-}
-.sigy-ayudas button.active,
-.sigy-ayudas button:hover {
-  background: rgba(239, 77, 90, 0.22) !important;
-  border-color: rgba(239, 77, 90, 0.7) !important;
-  color: #fff !important;
-}
-.sigy-globo {
-  border-color: rgba(239, 77, 90, 0.25) !important;
-}
-
-/* Celular: SIGy más compacto y el panel como hoja inferior cómoda */
 @media (max-width: 560px) {
-  #sigy-widget { width: 76px; height: 94px; }
-  #sigy-burbuja { width: 76px !important; height: 94px !important; }
-  .sigy-carita, .sigy-sprite-box { width: 88px !important; height: 88px !important; }
-  .sigy-sprite-img { width: 104px !important; height: 104px !important; }
-  .sigy-nombre { font-size: 0.68rem !important; }
+  #sigy-widget {
+    width: 76px;
+    height: 94px;
+  }
+
+  #sigy-burbuja {
+    width: 76px !important;
+    height: 94px !important;
+  }
+
+  .sigy-carita,
+  .sigy-sprite-box {
+    width: 88px !important;
+    height: 88px !important;
+  }
+
+  .sigy-sprite-img {
+    width: 104px !important;
+    height: 104px !important;
+  }
+
+  .sigy-nombre {
+    font-size: 0.68rem !important;
+  }
 
   #sigy-panel {
     left: 8px !important;
@@ -885,17 +780,32 @@
     padding: 14px !important;
     z-index: 100000;
   }
-  #sigy-input { font-size: 16px !important; min-height: 90px; } /* evita zoom automático en iOS */
-  .sigy-ayudas { display: flex; flex-wrap: nowrap !important; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
-  .sigy-ayudas button { flex: 0 0 auto; }
-  #sigy-cerrar { min-width: 40px; min-height: 40px; font-size: 1.4rem; }
-  .sigy-globo { width: min(230px, calc(100vw - 24px)) !important; font-size: 0.78rem; }
-}
 
-/* will-change: transform convertiría al widget en contenedor de los
-   elementos "fixed" y el panel quedaría atrapado dentro de SIGy */
-#sigy-widget {
-  will-change: left, top !important;
-  transform: none !important;
-  filter: none !important;
+  #sigy-input {
+    font-size: 16px !important;
+    min-height: 90px;
+  }
+
+  .sigy-ayudas {
+    display: flex;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+  }
+
+  .sigy-ayudas button {
+    flex: 0 0 auto;
+  }
+
+  #sigy-cerrar {
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 1.4rem;
+  }
+
+  .sigy-globo {
+    width: min(230px, calc(100vw - 24px)) !important;
+    font-size: 0.78rem;
+  }
 }
