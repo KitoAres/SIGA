@@ -2380,3 +2380,49 @@ body.siga-aniversario .welcome-banner {
 .admin-denuncia-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text-primary)}
 .admin-denuncia-desc{color:var(--text-secondary);font-size:.86rem;margin:8px 0;white-space:pre-wrap}
 .admin-denuncia-resp{color:var(--success);font-size:.82rem;margin:0 0 8px}
+
+
+
+
+
+/* ======================================================
+   ICONOS SVG PERSONALIZADOS (SIGA)
+   ====================================================== */
+:root {
+  --siga-icon-fill: rgba(196, 104, 116, 0.16);
+}
+
+.siga-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.siga-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary, #b8a3a8);
+  flex-shrink: 0;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.siga-icon-lg {
+  width: 24px;
+  height: 24px;
+  color: var(--accent-coral, #d98a8c);
+}
+
+.nav-item:hover .siga-icon,
+.nav-item.active .siga-icon,
+.stat-card:hover .siga-icon,
+.misiones-dashboard-card .siga-icon {
+  color: var(--accent-coral, #d98a8c);
+  --siga-icon-fill: rgba(217, 138, 140, 0.26);
+}
+
+.nav-item.active .siga-icon {
+  transform: scale(1.06);
+}
+
