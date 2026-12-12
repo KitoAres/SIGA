@@ -20,14 +20,16 @@ function validarHerramienta(herramienta) {
 
 async function registrarPuntosEspacio(usuario_id, herramienta, compartido) {
   try {
+    const uid = String(usuario_id);
     const yaTiene = await pool.query(
       `SELECT id
        FROM puntos_conexion
-       WHERE usuario_id = $1
+       WHERE usuario_id::text = $1
          AND fuente = 'espacio'
          AND DATE(creado_en) = CURRENT_DATE
+         AND eliminado_en IS NULL
        LIMIT 1`,
-      [usuario_id]
+      [uid]
     );
 
     if (yaTiene.rows.length) return 0;
@@ -37,9 +39,9 @@ async function registrarPuntosEspacio(usuario_id, herramienta, compartido) {
 
     await pool.query(
       `INSERT INTO puntos_conexion
-        (usuario_id, fuente, referencia_id, descripcion, puntos)
-       VALUES ($1, 'espacio', NULL, $2, $3)`,
-      [usuario_id, `Mi espacio: ${nombre}`, puntos]
+        (usuario_id, fuente, accion, referencia_id, descripcion, puntos)
+       VALUES ($1, 'espacio', $2, NULL, $3, $4)`,
+      [uid, `Mi espacio: ${nombre}`, `Mi espacio: ${nombre}`, puntos]
     );
 
     return puntos;
@@ -51,7 +53,7 @@ async function registrarPuntosEspacio(usuario_id, herramienta, compartido) {
 
 // GET /api/espacio/historial
 router.get('/historial', requireAuth, async (req, res) => {
-  const usuario_id = req.user.id;
+  const usuario_id = String(req.user.id);
   const usuario = req.user;
 
   try {
@@ -69,8 +71,8 @@ router.get('/historial', requireAuth, async (req, res) => {
           u.rol,
           COALESCE(u.display_name, u.nombre, u.usuario) AS nombre_visible
        FROM espacio_personal_registros e
-       LEFT JOIN usuarios u ON u.id = e.usuario_id
-       WHERE e.usuario_id = $1
+       LEFT JOIN usuarios u ON u.id::text = e.usuario_id::text
+       WHERE e.usuario_id::text = $1
          AND COALESCE(e.compartido, 0) = 0
        ORDER BY e.creado_en DESC
        LIMIT 20`,
@@ -91,9 +93,12 @@ router.get('/historial', requireAuth, async (req, res) => {
           u.rol,
           COALESCE(u.display_name, u.nombre, u.usuario) AS nombre_visible
        FROM espacio_personal_registros e
-       LEFT JOIN usuarios u ON u.id = e.usuario_id
+       LEFT JOIN usuarios u ON u.id::text = e.usuario_id::text
        WHERE COALESCE(e.compartido, 0) = 1
-         AND (e.usuario_id = $1 OR e.usuario_id = (SELECT pareja_id FROM usuarios WHERE id = $1))
+         AND (
+           e.usuario_id::text = $1
+           OR e.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = $1)
+         )
        ORDER BY e.creado_en DESC
        LIMIT 20`,
       [usuario_id]
@@ -121,7 +126,7 @@ router.get('/historial', requireAuth, async (req, res) => {
 
 // POST /api/espacio/usar
 router.post('/usar', requireAuth, async (req, res) => {
-  const usuario_id = req.user.id;
+  const usuario_id = String(req.user.id);
   const herramienta = validarHerramienta(req.body.herramienta);
   const estado = String(req.body.estado || '').trim().slice(0, 80);
   const mensaje = String(req.body.mensaje || '').trim().slice(0, 600);
@@ -142,26 +147,17 @@ router.post('/usar', requireAuth, async (req, res) => {
   }
 
   try {
+    const puntos = await registrarPuntosEspacio(usuario_id, herramienta, !!compartido);
+
     const insert = await pool.query(
       `INSERT INTO espacio_personal_registros
-        (usuario_id, herramienta, estado, mensaje, compartido)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [usuario_id, herramienta, estado || null, mensaje, compartido]
+        (usuario_id, herramienta, estado, mensaje, compartido, puntos_otorgados)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [usuario_id, herramienta, estado || null, mensaje, compartido, puntos]
     );
 
-    let itemCreado = insert.rows?.[0] || null;
-    const insertedId = itemCreado?.id || insert.insertId;
-
-    if (!itemCreado && insertedId) {
-      const fetchNew = await pool.query(
-        `SELECT id, usuario_id, herramienta, estado, mensaje, compartido, creado_en 
-         FROM espacio_personal_registros WHERE id = $1`,
-        [insertedId]
-      );
-      itemCreado = fetchNew.rows[0] || null;
-    }
-
-    const puntos = await registrarPuntosEspacio(usuario_id, herramienta, !!compartido);
+    const itemCreado = insert.rows?.[0] || null;
 
     res.json({
       ok: true,
