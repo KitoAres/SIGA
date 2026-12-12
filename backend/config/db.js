@@ -17,7 +17,8 @@ types.setTypeParser(20, v => (v === null ? null : parseInt(v, 10)));
 types.setTypeParser(1700, v => (v === null ? null : parseFloat(v)));
 types.setTypeParser(1082, v => v);
 
-const ZONA_HORARIA = process.env.TZ_SIGA || 'America/La_Paz';
+const tzRaw = String(process.env.TZ_SIGA || 'America/La_Paz').trim();
+const ZONA_HORARIA = /^[A-Za-z0-9_\/+-]+$/.test(tzRaw) ? tzRaw : 'America/La_Paz';
 const connectionString = process.env.DATABASE_URL;
 
 if (!connectionString) {
@@ -30,14 +31,36 @@ const usarSSL = process.env.DB_SSL !== 'false' && !/localhost|127\.0\.0\.1|host=
 const pool = new Pool({
   connectionString,
   ssl: usarSSL ? { rejectUnauthorized: false } : false,
-  max: Number(process.env.DB_POOL_MAX || 10),
-  idleTimeoutMillis: 30000
+  max: Number(process.env.DB_POOL_MAX || 6),
+  idleTimeoutMillis: 15000,
+  connectionTimeoutMillis: 8000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000
 });
 
-// Fechas y "hoy" según la hora de Bolivia (CURRENT_DATE, NOW()::date, etc.)
-pool.on('connect', client => {
-  client.query(`SET TIME ZONE '${ZONA_HORARIA}'`).catch(() => {});
-});
+// Configura la zona horaria una sola vez por conexión ANTES de ejecutar consultas
+// (evita el aviso "Calling client.query() when the client is already executing a query")
+const rawConnect = pool.connect.bind(pool);
+pool.connect = function (cb) {
+  if (typeof cb === 'function') {
+    return rawConnect((err, client, done) => {
+      if (err || !client) return cb(err, client, done);
+      if (client._tzConfigured) return cb(null, client, done);
+      client._tzConfigured = true;
+      client.query(`SET TIME ZONE '${ZONA_HORARIA}'`, () => {
+        cb(null, client, done);
+      });
+    });
+  }
+
+  return rawConnect().then(async (client) => {
+    if (!client._tzConfigured) {
+      client._tzConfigured = true;
+      await client.query(`SET TIME ZONE '${ZONA_HORARIA}'`).catch(() => {});
+    }
+    return client;
+  });
+};
 
 pool.on('error', err => {
   console.error('Error inesperado en el pool de PostgreSQL:', err.message);
@@ -94,15 +117,23 @@ const db = {
   // Transacciones (compatible con el estilo mysql2 usado en las rutas)
   getConnection: async () => {
     const client = await pool.connect();
+    let cola = Promise.resolve();
+
+    const encolar = (fn) => {
+      const siguiente = cola.then(fn, fn);
+      cola = siguiente.catch(() => {});
+      return siguiente;
+    };
+
     return {
-      query: (sql, params) => {
+      query: (sql, params) => encolar(() => {
         const s = String(sql).trim().toUpperCase();
         if (s === 'BEGIN' || s === 'COMMIT' || s === 'ROLLBACK') return client.query(s);
         return ejecutar(client, sql, params);
-      },
-      beginTransaction: () => client.query('BEGIN'),
-      commit: () => client.query('COMMIT'),
-      rollback: () => client.query('ROLLBACK'),
+      }),
+      beginTransaction: () => encolar(() => client.query('BEGIN')),
+      commit: () => encolar(() => client.query('COMMIT')),
+      rollback: () => encolar(() => client.query('ROLLBACK')),
       release: () => client.release()
     };
   },
