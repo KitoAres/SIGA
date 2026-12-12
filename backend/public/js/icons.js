@@ -1,124 +1,245 @@
 /* ======================================================
    SIGA — js/icons.js
-   Set de iconos vectoriales SVG duotono hechos a medida
-   y reemplazo automático en la interfaz.
+   Sistema de iconos vectoriales exclusivos de SIGA
+   Estilo: "Constelación & Lacre Editorial" (duotono grabado)
    ====================================================== */
 'use strict';
 
 (function () {
-  const SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  const SVG_ATTRS =
+    'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+
+  // Inyecta definiciones SVG globales (degradados cálidos exclusivos de SIGA)
+  function inyectarDefsSiga() {
+    if (document.getElementById('siga-svg-defs')) return;
+    const svgDefs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svgDefs.id = 'siga-svg-defs';
+    svgDefs.setAttribute('width', '0');
+    svgDefs.setAttribute('height', '0');
+    svgDefs.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;';
+    svgDefs.innerHTML = `
+      <defs>
+        <linearGradient id="siga-grad-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#d98a8c" stop-opacity="0.30"/>
+          <stop offset="100%" stop-color="#9e4b57" stop-opacity="0.10"/>
+        </linearGradient>
+        <linearGradient id="siga-grad-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ede4e6" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#c46874" stop-opacity="0.14"/>
+        </linearGradient>
+      </defs>
+    `;
+    document.body.prepend(svgDefs);
+  }
 
   const ICONOS_SIGA = {
-    // ── Navegación principal ──
+    // ── Navegación principal (exclusivos SIGA) ──────────────────────
     dashboard: `
-      <path d="M12 2.8L14.1 9.9L21.2 12L14.1 14.1L12 21.2L9.9 14.1L2.8 12L9.9 9.9Z" fill="var(--siga-icon-fill)"/>
-      <path d="M18.5 4.2L19.1 5.9L20.8 6.5L19.1 7.1L18.5 8.8L17.9 7.1L16.2 6.5L17.9 5.9Z"/>
+      <path d="M5.2 16.8A8.5 8.5 0 1 1 18.8 7.2" stroke-width="1.05" stroke-dasharray="2.4 2.2" opacity="0.65"/>
+      <path d="M12 3.1L13.75 10.25L20.9 12L13.75 13.75L12 20.9L10.25 13.75L3.1 12L10.25 10.25Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="18.3" cy="17.8" r="0.95" fill="currentColor" stroke="none"/>
+      <circle cx="6.1" cy="6.4" r="0.75" fill="currentColor" stroke="none"/>
     `,
     recuerdos: `
-      <path d="M12 11.4C9.9 8.7 9.9 4.8 12 4.8C14.1 4.8 14.1 8.7 12 11.4Z" fill="var(--siga-icon-fill)"/>
-      <path d="M12.6 11.8C14.5 9.1 18.2 7.9 19 9.9C19.8 11.9 16 13.1 12.6 11.8Z" fill="var(--siga-icon-fill)"/>
-      <path d="M12.4 12.5C15.6 13.4 17.9 16.5 16.2 17.8C14.5 19.1 12.2 15.9 12.4 12.5Z" fill="var(--siga-icon-fill)"/>
-      <path d="M11.6 12.5C11.8 15.9 9.5 19.1 7.8 17.8C6.1 16.5 8.4 13.4 11.6 12.5Z" fill="var(--siga-icon-fill)"/>
-      <path d="M11.4 11.8C8 13.1 4.2 11.9 5 9.9C5.8 7.9 9.5 9.1 11.4 11.8Z" fill="var(--siga-icon-fill)"/>
-      <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+      <path d="M12 11.2C10.1 8.5 10.2 4.7 12 4.7C13.8 4.7 13.9 8.5 12 11.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12.7 11.7C14.7 9.1 18.3 8 19 9.8C19.7 11.6 16 12.9 12.7 11.7Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12.4 12.6C15.5 13.5 17.7 16.6 16.1 17.8C14.5 19 12.2 15.8 12.4 12.6Z" fill="url(#siga-grad-fill)"/>
+      <path d="M11.6 12.6C11.8 15.8 9.5 19 7.9 17.8C6.3 16.6 8.5 13.5 11.6 12.6Z" fill="url(#siga-grad-fill)"/>
+      <path d="M11.3 11.7C8 12.9 4.3 11.6 5 9.8C5.7 8 9.3 9.1 11.3 11.7Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"/>
+      <circle cx="18.5" cy="5.5" r="0.85" fill="currentColor" stroke="none"/>
+      <circle cx="5.4" cy="17.2" r="0.75" fill="currentColor" stroke="none"/>
     `,
     citas: `
-      <rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="var(--siga-icon-fill)"/>
-      <path d="M3.5 9.5H20.5M8 3.2V6.4M16 3.2V6.4"/>
-      <path d="M12 17.4C12 17.4 9.2 15.5 9.2 13.6C9.2 12.6 10 11.9 10.9 11.9C11.5 11.9 11.8 12.2 12 12.6C12.2 12.2 12.5 11.9 13.1 11.9C14 11.9 14.8 12.6 14.8 13.6C14.8 15.5 12 17.4 12 17.4Z"/>
+      <circle cx="9.6" cy="12" r="5.6" fill="url(#siga-grad-fill)"/>
+      <circle cx="14.4" cy="12" r="5.6" fill="url(#siga-grad-fill)"/>
+      <path d="M12 9.4L12.55 11.45L14.6 12L12.55 12.55L12 14.6L11.45 12.55L9.4 12L11.45 11.45Z" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="4.2" r="0.85" fill="currentColor" stroke="none"/>
     `,
     playlist: `
-      <circle cx="7.8" cy="17.5" r="2.6" fill="var(--siga-icon-fill)"/>
-      <circle cx="17.2" cy="15.5" r="2.6" fill="var(--siga-icon-fill)"/>
-      <path d="M10.4 17.5V6.2L19.8 4.2V15.5"/>
-      <path d="M10.4 9.4L19.8 7.4"/>
+      <circle cx="10.8" cy="13.2" r="7" fill="url(#siga-grad-fill)"/>
+      <path d="M7.2 10.2A4.8 4.8 0 0 1 13.8 9.6" stroke-width="0.95" opacity="0.75"/>
+      <circle cx="10.8" cy="13.2" r="2.1"/>
+      <path d="M16.6 11.5V4.2L20.6 5.6"/>
+      <circle cx="15.3" cy="11.5" r="1.35" fill="currentColor" stroke="none"/>
     `,
     razones: `
-      <path d="M12 20.2C12 20.2 4 15.1 4 9.3C4 6.6 6.1 4.6 8.6 4.6C10.2 4.6 11.5 5.4 12 6.6C12.5 5.4 13.8 4.6 15.4 4.6C17.9 4.6 20 6.6 20 9.3C20 15.1 12 20.2 12 20.2Z" fill="var(--siga-icon-fill)"/>
-      <path d="M8.5 8.5C8.5 7.6 9.2 7 10.1 7"/>
+      <path d="M12 20.3C12 20.3 4.2 15.1 4.2 9.3C4.2 6.6 6.3 4.7 8.7 4.7C10.3 4.7 11.5 5.6 12 6.9C12.5 5.6 13.7 4.7 15.3 4.7C17.7 4.7 19.8 6.6 19.8 9.3C19.8 14.1 14.9 18 12.7 19.8" fill="url(#siga-grad-fill)"/>
+      <path d="M7.4 9.2C7.4 7.8 8.4 6.9 9.7 6.9" stroke-width="0.95" opacity="0.8"/>
+      <circle cx="12" cy="20.4" r="0.95" fill="currentColor" stroke="none"/>
+      <circle cx="19.4" cy="5.4" r="0.8" fill="currentColor" stroke="none"/>
     `,
     promesas: `
-      <circle cx="9.2" cy="12.8" r="4.6" fill="var(--siga-icon-fill)"/>
-      <circle cx="14.8" cy="12.8" r="4.6" fill="var(--siga-icon-fill)"/>
-      <path d="M12 3.8L12.6 5.4L14.2 6L12.6 6.6L12 8.2L11.4 6.6L9.8 6L11.4 5.4Z"/>
+      <path d="M8.3 15.4C5.7 15.4 4 13.8 4 11.8C4 9.8 5.7 8.2 8.3 8.2C11.3 8.2 12.7 15.4 15.7 15.4C18.3 15.4 20 13.8 20 11.8C20 9.8 18.3 8.2 15.7 8.2C12.7 8.2 11.3 15.4 8.3 15.4Z" fill="url(#siga-grad-fill)"/>
+      <path d="M6.4 15.1L4.7 18.2M17.6 15.1L19.3 18.2" stroke-width="1.1"/>
+      <circle cx="12" cy="11.8" r="1.15" fill="currentColor" stroke="none"/>
     `,
     carta: `
-      <rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="var(--siga-icon-fill)"/>
-      <path d="M3.6 6.6L12 12.8L20.4 6.6"/>
-      <circle cx="12" cy="12.8" r="2" fill="currentColor"/>
+      <path d="M3.5 9.2L12 14.6L20.5 9.2V18.3C20.5 19.2 19.8 19.9 18.9 19.9H5.1C4.2 19.9 3.5 19.2 3.5 18.3V9.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M3.5 9.2L12 3.8L20.5 9.2"/>
+      <path d="M8.5 9.2H15.5" stroke-width="0.95" opacity="0.75"/>
+      <circle cx="12" cy="14.6" r="1.75" fill="currentColor" stroke="none"/>
     `,
     tiempo: `
-      <circle cx="12" cy="12" r="8.5" fill="var(--siga-icon-fill)"/>
-      <path d="M12 7.5V12L15 13.8"/>
+      <path d="M6.8 3.6H17.2M6.8 20.4H17.2"/>
+      <path d="M8.2 3.6C8.2 8.1 12 10.5 12 12C12 13.5 8.2 15.9 8.2 20.4H15.8C15.8 15.9 12 13.5 12 12C12 10.5 15.8 8.1 15.8 3.6Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="12" cy="14.8" r="0.75" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="17.2" r="0.75" fill="currentColor" stroke="none"/>
+      <path d="M9.6 19.2Q12 17.8 14.4 19.2" stroke-width="1"/>
     `,
     eventos: `
-      <circle cx="12" cy="12" r="8.2" fill="var(--siga-icon-fill)"/>
-      <circle cx="12" cy="12" r="4.2"/>
-      <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
-      <path d="M16.2 7.8L20.4 3.6M17.2 3.6H20.4V6.8"/>
+      <path d="M4.8 16.5A8.8 8.8 0 0 1 17.5 5.2" stroke-width="1" stroke-dasharray="2 2.2" opacity="0.65"/>
+      <path d="M5.5 17.5L10.4 11.6L15.2 14.1L19.4 6.6"/>
+      <circle cx="5.5" cy="17.5" r="1.35" fill="currentColor" stroke="none"/>
+      <circle cx="10.4" cy="11.6" r="1.2" fill="currentColor" stroke="none"/>
+      <circle cx="15.2" cy="14.1" r="1.2" fill="currentColor" stroke="none"/>
+      <path d="M19.4 4.2L20 6L21.8 6.6L20 7.2L19.4 9L18.8 7.2L17 6.6L18.8 6Z" fill="currentColor" stroke="none"/>
     `,
     cajita: `
-      <rect x="4.2" y="10" width="15.6" height="10.2" rx="2" fill="var(--siga-icon-fill)"/>
-      <rect x="3.2" y="7.2" width="17.6" height="3" rx="1"/>
-      <path d="M12 7.2V20.2"/>
-      <path d="M12 7.2C10.2 7.2 8.2 6.4 8.2 4.8C8.2 3.7 9.4 3.2 10.5 4C11.4 4.6 12 7.2 12 7.2Z"/>
-      <path d="M12 7.2C13.8 7.2 15.8 6.4 15.8 4.8C15.8 3.7 14.6 3.2 13.5 4C12.6 4.6 12 7.2 12 7.2Z"/>
+      <rect x="4.5" y="11.2" width="15" height="8.6" rx="2.2" fill="url(#siga-grad-fill)"/>
+      <path d="M4 11.2L6.2 7.6H17.8L20 11.2"/>
+      <path d="M12 11.2V19.8"/>
+      <path d="M12 2.8L12.65 4.55L14.4 5.2L12.65 5.85L12 7.6L11.35 5.85L9.6 5.2L11.35 4.55Z" fill="currentColor" stroke="none"/>
     `,
     analisis: `
-      <rect x="4" y="13.2" width="3.2" height="6.8" rx="1" fill="var(--siga-icon-fill)"/>
-      <rect x="10.4" y="9.4" width="3.2" height="10.6" rx="1" fill="var(--siga-icon-fill)"/>
-      <rect x="16.8" y="5.6" width="3.2" height="14.4" rx="1" fill="var(--siga-icon-fill)"/>
-      <path d="M4.6 9.8L10.6 6.4L16.6 3.6"/>
+      <circle cx="12" cy="12" r="8.4" stroke-width="1" opacity="0.65"/>
+      <circle cx="12" cy="12" r="4.4" stroke-width="0.95" stroke-dasharray="1.8 2" opacity="0.65"/>
+      <path d="M12 5.2L17.4 12L12 18.2L6.8 12Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="12" cy="5.2" r="1.15" fill="currentColor" stroke="none"/>
+      <circle cx="17.4" cy="12" r="1.15" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="18.2" r="1.15" fill="currentColor" stroke="none"/>
+      <circle cx="6.8" cy="12" r="1.15" fill="currentColor" stroke="none"/>
     `,
     espacio: `
-      <path d="M12 20V11"/>
-      <path d="M12 14.2C8.2 14.2 6 11.7 6 8.4C9.3 8.4 12 10.6 12 14.2Z" fill="var(--siga-icon-fill)"/>
-      <path d="M12 11.6C15.5 11.6 18 9.3 18 6C14.7 6 12 8.3 12 11.6Z" fill="var(--siga-icon-fill)"/>
+      <path d="M9.4 4.4A8.4 8.4 0 0 0 9.4 19.6" stroke-width="1.05" opacity="0.7"/>
+      <path d="M11.6 19.4C12 14.4 13.8 9.6 17.6 5.6"/>
+      <path d="M13.5 14.2C16.2 14.3 18.2 12.7 18.4 10.4C15.9 10.3 13.8 11.8 13.5 14.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M14.7 10.2C12.3 9.7 10.9 7.8 11.3 5.6C13.6 6 14.9 7.8 14.7 10.2Z" fill="url(#siga-grad-fill)"/>
     `,
     sigy: `
-      <path d="M12 3.2C12.8 4.6 14.5 5.2 15.8 6.4C17.3 7.8 18 9.8 18 12.2V18.5C18 19.2 17.2 19.6 16.6 19.1L15 17.8L13.4 19.2C12.6 19.8 11.4 19.8 10.6 19.2L9 17.8L7.4 19.1C6.8 19.6 6 19.2 6 18.5V12.2C6 9.3 7.6 6.7 10.2 5.5C11.1 5.1 11.7 4.2 12 3.2Z" fill="var(--siga-icon-fill)"/>
-      <circle cx="10" cy="12" r="1" fill="currentColor"/>
-      <circle cx="14" cy="12" r="1" fill="currentColor"/>
+      <path d="M12 2.7C13.4 3.1 13.8 4.5 13.2 5.3C15.9 6.3 17.9 8.9 17.9 12.4V18.2C17.9 19 17 19.4 16.4 18.9L14.9 17.6L13.3 19C12.5 19.6 11.5 19.6 10.7 19L9.1 17.6L7.6 18.9C7 19.4 6.1 19 6.1 18.2V12.4C6.1 8.8 8.4 6.1 11.4 5.2C10.9 4.4 11.2 3.2 12 2.7Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="9.8" cy="11.7" r="1.05" fill="currentColor" stroke="none"/>
+      <circle cx="14.2" cy="11.7" r="1.05" fill="currentColor" stroke="none"/>
+      <ellipse cx="8.3" cy="13.4" rx="1.15" ry="0.65" fill="#d98a8c" stroke="none" opacity="0.75"/>
+      <ellipse cx="15.7" cy="13.4" rx="1.15" ry="0.65" fill="#d98a8c" stroke="none" opacity="0.75"/>
+      <path d="M11 13.6Q12 14.5 13 13.6" stroke-width="1.15"/>
     `,
     calma: `
-      <path d="M20.5 4.2L3.5 11.2L10.2 13.8L17.5 7.2L12.2 14.8L18.2 17.5L20.5 4.2Z" fill="var(--siga-icon-fill)"/>
-      <path d="M10.2 13.8V19.2L13.2 16"/>
+      <path d="M20.4 4.5L3.6 11.2L10.3 13.6L17.6 7.2L12.3 14.5L18.2 17.2L20.4 4.5Z" fill="url(#siga-grad-fill)"/>
+      <path d="M10.3 13.6V18.6L13.1 15.6"/>
+      <path d="M3.6 17.8Q6.5 19.4 9.2 17.9" stroke-width="1" stroke-dasharray="1.6 2" opacity="0.75"/>
     `,
     admin: `
-      <path d="M12 3L19 6.2V11.8C19 16.4 16 20.1 12 21.5C8 20.1 5 16.4 5 11.8V6.2L12 3Z" fill="var(--siga-icon-fill)"/>
-      <path d="M9.5 12.2L11.2 13.9L14.8 10.3"/>
+      <circle cx="8" cy="12" r="3.9" fill="url(#siga-grad-fill)"/>
+      <circle cx="8" cy="12" r="1.6" stroke-width="0.95"/>
+      <path d="M11.9 12H20.5"/>
+      <path d="M16.6 12V15.3M19.5 12V16"/>
+      <circle cx="8" cy="5.5" r="0.8" fill="currentColor" stroke="none"/>
     `,
 
-    // ── Dashboard y detalles ──
+    // ── Dashboard, estados y herramientas ───────────────────────────
     luna: `
-      <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5A7.5 7.5 0 1 0 19.5 14.5Z" fill="var(--siga-icon-fill)"/>
-      <path d="M17.5 4.8L18 6.1L19.3 6.6L18 7.1L17.5 8.4L17 7.1L15.7 6.6L17 6.1Z"/>
+      <path d="M18.8 14.8A7.3 7.3 0 0 1 9.2 5.2A7.3 7.3 0 1 0 18.8 14.8Z" fill="url(#siga-grad-fill)"/>
+      <path d="M16.5 4.2V6.3" stroke-width="0.95" opacity="0.7"/>
+      <path d="M16.5 6.4L17 7.8L18.4 8.3L17 8.8L16.5 10.2L16 8.8L14.6 8.3L16 7.8Z" fill="currentColor" stroke="none"/>
     `,
     trofeo: `
-      <path d="M7.5 4.5H16.5V10.5C16.5 13 14.5 15 12 15C9.5 15 7.5 13 7.5 10.5V4.5Z" fill="var(--siga-icon-fill)"/>
-      <path d="M7.5 6.5H5.2C4.5 6.5 4 7 4 7.7C4 9.5 5.4 11 7.5 11M16.5 6.5H18.8C19.5 6.5 20 7 20 7.7C20 9.5 18.6 11 16.5 11"/>
-      <path d="M12 15V19M8.5 19.2H15.5"/>
+      <path d="M7.5 4.4H16.5V9.8C16.5 12.6 14.5 14.8 12 14.8C9.5 14.8 7.5 12.6 7.5 9.8V4.4Z" fill="url(#siga-grad-gold)"/>
+      <path d="M7.5 6.4H5.3C4.6 6.4 4 7 4 7.7C4 9.5 5.4 11 7.5 11M16.5 6.4H18.7C19.4 6.4 20 7 20 7.7C20 9.5 18.6 11 16.5 11"/>
+      <path d="M12 14.8V19.2M8.3 19.5H15.7"/>
+      <path d="M12 7L12.6 8.6L14.2 9.2L12.6 9.8L12 11.4L11.4 9.8L9.8 9.2L11.4 8.6Z" fill="currentColor" stroke="none"/>
     `,
     destellos: `
-      <path d="M10.5 3.5L12.1 8.4L17 10L12.1 11.6L10.5 16.5L8.9 11.6L4 10L8.9 8.4Z" fill="var(--siga-icon-fill)"/>
-      <path d="M18 14L18.8 16.2L21 17L18.8 17.8L18 20L17.2 17.8L15 17L17.2 16.2Z"/>
+      <path d="M10.4 3.4L12 8.4L17 10L12 11.6L10.4 16.6L8.8 11.6L3.8 10L8.8 8.4Z" fill="url(#siga-grad-fill)"/>
+      <path d="M18 14L18.75 16.25L21 17L18.75 17.75L18 20L17.25 17.75L15 17L17.25 16.25Z" fill="currentColor" stroke="none"/>
     `,
     frase: `
-      <path d="M19.5 4.5C15.5 5 11.5 8.5 9.5 13.5L8 18.5L13 17C18 15 20.5 10.5 19.5 4.5Z" fill="var(--siga-icon-fill)"/>
+      <path d="M19.5 4.4C15.4 4.9 11.5 8.4 9.5 13.4L8 18.5L13.1 17C18.1 15 20.5 10.5 19.5 4.4Z" fill="url(#siga-grad-fill)"/>
       <path d="M6 20L14.5 10.5"/>
     `,
     camara: `
-      <rect x="3.5" y="7" width="17" height="12.5" rx="2.5" fill="var(--siga-icon-fill)"/>
+      <rect x="3.5" y="7" width="17" height="12.5" rx="2.6" fill="url(#siga-grad-fill)"/>
       <path d="M8.5 7L10 4.8H14L15.5 7"/>
       <circle cx="12" cy="13.2" r="3.2"/>
+      <circle cx="17.2" cy="9.8" r="0.75" fill="currentColor" stroke="none"/>
     `,
     ubicacion: `
-      <path d="M12 20.5C12 20.5 18 15.2 18 10.2C18 6.9 15.3 4.2 12 4.2C8.7 4.2 6 6.9 6 10.2C6 15.2 12 20.5 12 20.5Z" fill="var(--siga-icon-fill)"/>
-      <circle cx="12" cy="10.2" r="2.2"/>
+      <path d="M12 20.5C12 20.5 18 15.1 18 10.2C18 6.9 15.3 4.2 12 4.2C8.7 4.2 6 6.9 6 10.2C6 15.1 12 20.5 12 20.5Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="12" cy="10.2" r="2.1"/>
+    `,
+    vinculo: `
+      <path d="M10 14L14 10"/>
+      <path d="M14.5 13.5L16.5 11.5A3.2 3.2 0 0 0 12 7L10 9"/>
+      <path d="M9.5 10.5L7.5 12.5A3.2 3.2 0 0 0 12 17L14 15"/>
+    `,
+    dado: `
+      <rect x="4.5" y="4.5" width="15" height="15" rx="3.2" fill="url(#siga-grad-fill)"/>
+      <circle cx="9" cy="9" r="1" fill="currentColor" stroke="none"/>
+      <circle cx="15" cy="9" r="1" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/>
+      <circle cx="9" cy="15" r="1" fill="currentColor" stroke="none"/>
+      <circle cx="15" cy="15" r="1" fill="currentColor" stroke="none"/>
+    `,
+    nota: `
+      <path d="M14.5 4.2L19.8 9.5L9.5 19.8H4.2V14.5L14.5 4.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12.5 6.2L17.8 11.5"/>
+    `,
+    perfil: `
+      <circle cx="12" cy="8.5" r="3.6" fill="url(#siga-grad-fill)"/>
+      <path d="M5.5 19.2C6.4 15.8 9 14.2 12 14.2C15 14.2 17.6 15.8 18.5 19.2"/>
+    `,
+    mente: `
+      <path d="M12 18.5C12 14.5 9.2 11.5 5.5 11.5C5.5 15.2 8.2 18.5 12 18.5Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12 18.5C12 14.5 14.8 11.5 18.5 11.5C18.5 15.2 15.8 18.5 12 18.5Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12 18.5C9.5 15 9.5 10 12 6.2C14.5 10 14.5 15 12 18.5Z" fill="url(#siga-grad-fill)"/>
+      <circle cx="12" cy="4.2" r="0.85" fill="currentColor" stroke="none"/>
+    `,
+    lista: `
+      <rect x="5" y="4" width="14" height="16" rx="2.5" fill="url(#siga-grad-fill)"/>
+      <path d="M9 8.5H15.5M9 12H15.5M9 15.5H13"/>
+      <circle cx="7.2" cy="8.5" r="0.75" fill="currentColor" stroke="none"/>
+      <circle cx="7.2" cy="12" r="0.75" fill="currentColor" stroke="none"/>
+      <circle cx="7.2" cy="15.5" r="0.75" fill="currentColor" stroke="none"/>
+    `,
+    dialogo: `
+      <path d="M5 6.5H19A2.5 2.5 0 0 1 21.5 9V15A2.5 2.5 0 0 1 19 17.5H9.5L5.5 20.5V17.5H5A2.5 2.5 0 0 1 2.5 15V9A2.5 2.5 0 0 1 5 6.5Z" fill="url(#siga-grad-fill)"/>
+      <path d="M8.5 11.5H15.5M8.5 14H12.5" stroke-width="1.1"/>
+    `,
+    juego: `
+      <rect x="3.5" y="7.5" width="17" height="10" rx="4.5" fill="url(#siga-grad-fill)"/>
+      <path d="M8 10.8V14.2M6.3 12.5H9.7"/>
+      <circle cx="15.2" cy="11.4" r="0.85" fill="currentColor" stroke="none"/>
+      <circle cx="17.2" cy="13.4" r="0.85" fill="currentColor" stroke="none"/>
+    `,
+    libro: `
+      <path d="M12 6.2C9.8 4.8 6.8 4.5 4 5.4V18.6C6.8 17.7 9.8 18 12 19.4C14.2 18 17.2 17.7 20 18.6V5.4C17.2 4.5 14.2 4.8 12 6.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12 6.2V19.4"/>
+    `,
+    espera: `
+      <circle cx="12" cy="12" r="8.2" fill="url(#siga-grad-fill)"/>
+      <path d="M12 7.5V12L15 13.8"/>
+    `,
+    check: `
+      <circle cx="12" cy="12" r="8.2" fill="url(#siga-grad-fill)"/>
+      <path d="M8.6 12.2L10.9 14.5L15.6 9.8"/>
+    `,
+    escudo: `
+      <path d="M12 3.2L19 6.3V11.8C19 16.4 16 20 12 21.4C8 20 5 16.4 5 11.8V6.3L12 3.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12 8.5V12.5"/>
+      <circle cx="12" cy="15.2" r="0.85" fill="currentColor" stroke="none"/>
+    `,
+    fuego: `
+      <path d="M12.5 3.5C13.8 6.4 17.5 8.5 17.5 13.2A5.5 5.5 0 0 1 6.5 13.2C6.5 10.6 8 8.8 9.2 7.6C9.1 9.2 10.1 10.2 11 10.2C10.5 7.6 11.4 5.2 12.5 3.5Z" fill="url(#siga-grad-fill)"/>
+    `,
+    alerta: `
+      <path d="M12 4.2L20.2 18.6H3.8L12 4.2Z" fill="url(#siga-grad-fill)"/>
+      <path d="M12 10V13.8"/>
+      <circle cx="12" cy="16.2" r="0.85" fill="currentColor" stroke="none"/>
     `
   };
 
   function sigaIcon(nombre, extraClass = '') {
+    inyectarDefsSiga();
     const inner = ICONOS_SIGA[nombre] || ICONOS_SIGA.destellos;
     const cls = ['siga-icon', extraClass].filter(Boolean).join(' ');
     return `<svg class="${cls}" ${SVG_ATTRS}>${inner}</svg>`;
@@ -127,107 +248,154 @@
   window.sigaIcon = sigaIcon;
   window.ICONOS_SIGA = ICONOS_SIGA;
 
-  // Mapa de emojis → nombre del icono SVG
+  // Mapa completo de todos los emojis usados en SIGA → icono SVG artesanal
   const MAPA_EMOJIS = {
     '✦': 'dashboard',
+    '✧': 'dashboard',
     '🌸': 'recuerdos',
     '📅': 'citas',
     '🎵': 'playlist',
+    '🎶': 'playlist',
     '💜': 'razones',
     '🤍': 'promesas',
+    '❤️': 'razones',
+    '❤': 'razones',
+    '💖': 'razones',
+    '💘': 'razones',
+    '💕': 'razones',
     '✉️': 'carta',
     '✉': 'carta',
     '💌': 'carta',
-    '🕒': 'tiempo',
+    '📨': 'carta',
     '🕐': 'tiempo',
+    '🕒': 'tiempo',
     '⏰': 'tiempo',
+    '⏳': 'espera',
     '🎯': 'eventos',
     '🎁': 'cajita',
     '📊': 'analisis',
     '📈': 'analisis',
+    '🌿': 'espacio',
     '🌱': 'espacio',
     '👻': 'sigy',
     '✈️': 'calma',
     '✈': 'calma',
-    '🛡️': 'admin',
-    '🛡': 'admin',
+    '🛡️': 'escudo',
+    '🛡': 'escudo',
+    '🔑': 'admin',
     '🌙': 'luna',
     '🏆': 'trofeo',
     '✨': 'destellos',
+    '⭐': 'destellos',
+    '🌟': 'destellos',
     '📸': 'camara',
-    '📍': 'ubicacion'
+    '📍': 'ubicacion',
+    '🔗': 'vinculo',
+    '🎲': 'dado',
+    '📝': 'nota',
+    '✍️': 'nota',
+    '✍': 'nota',
+    '👤': 'perfil',
+    '🧠': 'mente',
+    '📋': 'lista',
+    '💬': 'dialogo',
+    '🧭': 'dashboard',
+    '🎮': 'juego',
+    '📖': 'libro',
+    '✅': 'check',
+    '🔥': 'fuego',
+    '⚠️': 'alerta',
+    '⚠': 'alerta'
   };
 
-  // Reemplazo automático seguro solo en elementos visuales de interfaz
-  const SELECTORES_UI = [
-    '.nav-item',
-    '.stat-icon',
-    '.stat-card > div:first-child',
-    '.dashboard-match-icon',
-    '.misiones-dashboard-icon',
-    '.misiones-dashboard-title',
-    '.frase-dia-icon',
-    '.empty-state-icon',
-    '.modo-avion-icon',
-    '.sigy-intro-card-icon'
-  ].join(',');
+  // Ordenar claves de mayor a menor longitud para evitar conflictos con variation selectors (\uFE0F)
+  const EMOJIS_ORDENADOS = Object.keys(MAPA_EMOJIS).sort((a, b) => b.length - a.length);
+  const REGEX_EMOJIS = new RegExp(
+    '(' + EMOJIS_ORDENADOS.map(e => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')',
+    'g'
+  );
 
-  function reemplazarEnContenedor(el) {
-    if (!el || el.dataset.sigaIconDone === '1') return;
+  // Tags y clases que NO deben tocarse (inputs, scripts, partículas animadas de SIGy)
+  const TAGS_IGNORADOS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CODE', 'SVG']);
 
-    // Si es un contenedor dedicado exclusivamente a un icono
-    const textoLimpio = el.textContent.trim();
-    if (el.children.length === 0 && MAPA_EMOJIS[textoLimpio]) {
-      const clave = el.closest('.nav-item')?.textContent.includes('SIGy') ? 'sigy' : MAPA_EMOJIS[textoLimpio];
-      el.innerHTML = sigaIcon(clave, 'siga-icon-lg');
-      el.dataset.sigaIconDone = '1';
-      return;
-    }
-
-    // Si es un botón o título con icono + texto (ej: nav-item o título de nivel)
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
-    const nodos = [];
-    let n;
-    while ((n = walker.nextNode())) nodos.push(n);
-
-    let cambio = false;
-    nodos.forEach(node => {
-      const val = node.nodeValue;
-      if (!val || !val.trim()) return;
-
-      for (const [emoji, iconName] of Object.entries(MAPA_EMOJIS)) {
-        if (val.includes(emoji)) {
-          const claveFinal = (emoji === '✨' && el.textContent.includes('SIGy')) ? 'sigy' : iconName;
-          const partes = val.split(emoji);
-          const frag = document.createDocumentFragment();
-          partes.forEach((parte, idx) => {
-            if (parte) frag.appendChild(document.createTextNode(parte));
-            if (idx < partes.length - 1) {
-              const wrap = document.createElement('span');
-              wrap.className = 'siga-icon-wrap';
-              wrap.innerHTML = sigaIcon(claveFinal);
-              frag.appendChild(wrap);
-            }
-          });
-          node.parentNode.replaceChild(frag, node);
-          cambio = true;
-          break;
-        }
-      }
-    });
-
-    if (cambio) el.dataset.sigaIconDone = '1';
+  function debeIgnorarNodo(node) {
+    const parent = node.parentElement;
+    if (!parent) return true;
+    if (TAGS_IGNORADOS.has(parent.tagName)) return true;
+    if (parent.closest('.sigy-corazon, .sigy-heart-pop, .mision-confetti, [data-no-siga-icon]')) return true;
+    return false;
   }
 
-  function aplicarIconosSiga() {
-    document.querySelectorAll(SELECTORES_UI).forEach(reemplazarEnContenedor);
+  function resolverIconoContextual(emoji, parentEl) {
+    const textoContexto = (parentEl?.textContent || '').trim();
+    if (textoContexto.includes('SIGy') && (emoji === '✨' || emoji === '👻')) {
+      return 'sigy';
+    }
+    if (textoContexto.includes('Panel admin') && emoji === '📊') {
+      return 'admin';
+    }
+    return MAPA_EMOJIS[emoji] || 'destellos';
+  }
+
+  function reemplazarEmojisEnArbol(raiz = document.body) {
+    if (!raiz) return;
+    inyectarDefsSiga();
+
+    const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, null);
+    const nodosTexto = [];
+    let actual;
+    while ((actual = walker.nextNode())) {
+      if (!debeIgnorarNodo(actual) && REGEX_EMOJIS.test(actual.nodeValue)) {
+        nodosTexto.push(actual);
+      }
+      REGEX_EMOJIS.lastIndex = 0;
+    }
+
+    nodosTexto.forEach(node => {
+      const texto = node.nodeValue;
+      const parent = node.parentElement;
+      if (!parent || !texto) return;
+
+      const soloEmoji = EMOJIS_ORDENADOS.includes(texto.trim()) && parent.children.length === 0;
+      const esGrande = soloEmoji && Boolean(
+        parent.closest('.stat-icon, .dashboard-match-icon, .misiones-dashboard-icon, .frase-dia-icon, .empty-state-icon, .modo-avion-icon, .sigy-intro-card-icon, .eventos-hero-icon, .cajita-intro-icon, .espacio-intro-icon, .calma-intro-icon, .admin-hero-icon, .tiempo-login-icon')
+      );
+
+      const partes = texto.split(REGEX_EMOJIS);
+      const frag = document.createDocumentFragment();
+
+      partes.forEach((trozo, i) => {
+        if (!trozo) return;
+        if (MAPA_EMOJIS[trozo]) {
+          const nombreIcono = resolverIconoContextual(trozo, parent);
+          const span = document.createElement('span');
+          span.className = esGrande ? 'siga-icon-wrap siga-icon-wrap-lg' : 'siga-icon-wrap';
+          span.innerHTML = sigaIcon(nombreIcono, esGrande ? 'siga-icon-lg' : '');
+          frag.appendChild(span);
+        } else {
+          frag.appendChild(document.createTextNode(trozo));
+        }
+      });
+
+      parent.replaceChild(frag, node);
+    });
+  }
+
+  let rafPendiente = false;
+  function programarReemplazo() {
+    if (rafPendiente) return;
+    rafPendiente = true;
+    requestAnimationFrame(() => {
+      rafPendiente = false;
+      reemplazarEmojisEnArbol(document.body);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    aplicarIconosSiga();
-    const obs = new MutationObserver(() => aplicarIconosSiga());
+    reemplazarEmojisEnArbol(document.body);
+    const obs = new MutationObserver(() => programarReemplazo());
     obs.observe(document.body, { childList: true, subtree: true });
   });
 
-  window.aplicarIconosSiga = aplicarIconosSiga;
+  window.aplicarIconosSiga = () => reemplazarEmojisEnArbol(document.body);
 })();
