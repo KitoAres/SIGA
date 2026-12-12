@@ -7,6 +7,48 @@
   <link rel="stylesheet" href="css/style.css?v=siga-v3"/>
   <link rel="stylesheet" href="css/sigy.css?v=sigy-14-rojo"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'> </text></svg>"/>
+  <style>
+    /* ======================================================
+       ICONOS SVG PERSONALIZADOS (SIGA)
+       ====================================================== */
+    :root {
+      --siga-icon-fill: rgba(196, 104, 116, 0.16);
+    }
+
+    .siga-icon-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    .siga-icon {
+      width: 18px;
+      height: 18px;
+      color: var(--text-secondary, #b8a3a8);
+      flex-shrink: 0;
+      transition: color 0.2s ease, transform 0.2s ease;
+    }
+
+    .siga-icon-lg {
+      width: 24px;
+      height: 24px;
+      color: var(--accent-coral, #d98a8c);
+    }
+
+    .nav-item:hover .siga-icon,
+    .nav-item.active .siga-icon,
+    .stat-card:hover .siga-icon,
+    .misiones-dashboard-card .siga-icon {
+      color: var(--accent-coral, #d98a8c);
+      --siga-icon-fill: rgba(217, 138, 140, 0.26);
+    }
+
+    .nav-item.active .siga-icon {
+      transform: scale(1.06);
+    }
+  </style>
 </head>
 <body>
 
@@ -208,7 +250,7 @@
 
       <!-- BOTÓN DE PANEL ADMIN (Invisible por defecto, tu JS lo activa para el rol admin) -->
       <button class="nav-item nav-admin-only" id="nav-admin-panel" style="display:none;" onclick="navigateTo('admin')">
-        <span class="nav-icon">📊</span>
+        <span class="nav-icon">🛡️</span>
         <span>Panel admin</span>
       </button>
 
@@ -1067,6 +1109,7 @@
 </div>
 
 <script src="js/app.js?v=siga-v3"></script>
+<script src="js/icons.js?v=siga-v1"></script>
 <script src="js/espacio.js?v=mi-espacio-1"></script>
 <script src="js/eventos.js?v=siga-v3"></script>
 <script src="js/admin.js?v=siga-v3"></script>
