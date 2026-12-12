@@ -41,13 +41,72 @@
     escudo: '<path d="M12 3.2L19 6.3v5.5c0 4.6-3 8.2-7 9.6-4-1.4-7-5-7-9.6V6.3Z"/>'
   };
 
+  function inyectarEstilosIconos() {
+    if (document.getElementById('siga-chibi-icon-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'siga-chibi-icon-styles';
+    style.textContent = `
+      .siga-icon-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        overflow: hidden;
+        flex-shrink: 0;
+        vertical-align: middle;
+      }
+      .siga-icon-wrap .siga-chibi-img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover;
+        border-radius: 50%;
+        transform: scale(1.26);
+        display: block;
+      }
+      .siga-icon-wrap-lg {
+        width: 68px !important;
+        height: 68px !important;
+      }
+      .siga-icon-wrap-lg .siga-chibi-img {
+        transform: scale(1.24);
+      }
+      .empty-state-icon .siga-icon-wrap-lg,
+      .sigy-intro-card-icon .siga-icon-wrap-lg,
+      .eventos-hero-icon .siga-icon-wrap-lg,
+      .cajita-intro-icon .siga-icon-wrap-lg,
+      .espacio-intro-icon .siga-icon-wrap-lg,
+      .calma-intro-icon .siga-icon-wrap-lg,
+      .admin-hero-icon .siga-icon-wrap-lg {
+        width: 82px !important;
+        height: 82px !important;
+      }
+      .siga-chibi-img {
+        width: 34px;
+        height: 34px;
+        object-fit: cover;
+        border-radius: 50%;
+        vertical-align: middle;
+        flex-shrink: 0;
+      }
+      .siga-chibi-img.siga-icon-lg {
+        width: 68px;
+        height: 68px;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  inyectarEstilosIconos();
+
   function sigaIcon(nombre, extraClass = '') {
     const esGrande = extraClass.includes('lg');
     const cls = ['siga-icon', extraClass].filter(Boolean).join(' ');
     const archivo = ARCHIVOS_DIBUJOS[nombre];
 
     if (archivo) {
-      const size = esGrande ? 46 : 24;
+      const size = esGrande ? 68 : 34;
       return `<img src="${RUTA_IMGS}${archivo}" alt="" class="siga-chibi-img ${cls}" width="${size}" height="${size}" loading="lazy" onerror="this.style.display='none'">`;
     }
 
@@ -113,6 +172,8 @@
 
   function reemplazarEmojisEnArbol(raiz = document.body) {
     if (!raiz) return;
+    inyectarEstilosIconos();
+
     const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, null);
     const nodos = [];
     let actual;
@@ -130,7 +191,7 @@
 
       const soloEmoji = EMOJIS_ORDENADOS.includes(texto.trim()) && parent.children.length === 0;
       const esGrande = soloEmoji && Boolean(
-        parent.closest('.stat-icon, .dashboard-match-icon, .misiones-dashboard-icon, .frase-dia-icon, .empty-state-icon, .modo-avion-icon, .sigy-intro-card-icon, .eventos-hero-icon, .cajita-intro-icon, .espacio-intro-icon, .calma-intro-icon, .admin-hero-icon, .tiempo-login-icon')
+        parent.closest('.stat-icon, .dashboard-match-icon, .misiones-dashboard-icon, .frase-dia-icon, .empty-state-icon, .modo-avion-icon, .sigy-intro-card-icon, .eventos-hero-icon, .cajita-intro-icon, .espacio-intro-icon, .calma-intro-icon, .admin-hero-icon, .tiempo-login-icon, [data-icon-lg]')
       );
 
       const partes = texto.split(REGEX_EMOJIS);
@@ -164,6 +225,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    inyectarEstilosIconos();
     reemplazarEmojisEnArbol(document.body);
     const obs = new MutationObserver(() => programarReemplazo());
     obs.observe(document.body, { childList: true, subtree: true });
