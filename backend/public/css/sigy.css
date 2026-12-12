@@ -171,7 +171,7 @@
   pointer-events: none !important;
   user-select: none !important;
 
-  filter: drop-shadow(0 12px 18px rgba(170, 30, 50, 0.25));
+  filter: none !important;
   animation: sigySpriteRespira 2.8s ease-in-out infinite;
 }
 
@@ -626,8 +626,7 @@
 .sigy-intro-sprite {
   width: 140px;
   height: auto;
-  filter: drop-shadow(0 0 18px rgba(235, 80, 95, 0.35));
-  transition: filter 0.4s ease;
+  filter: none;
 }
 
 .sigy-intro-globo {
@@ -804,15 +803,13 @@
   }
 }
 
-
 /* ======================================================
    SIGy v14 — Arrastrable (dedo / mouse), cómodo en
-   celular y en tonalidad ROJA
+   celular y con color original limpio (sin filtros)
    ====================================================== */
 :root {
   --sigy-rojo: #ef4d5a;
   --sigy-rojo-oscuro: #b91c2c;
-  --sigy-tono: hue-rotate(80deg) saturate(4) brightness(0.8) contrast(1.1);
 }
 
 /* Arrastre */
@@ -824,20 +821,26 @@
   -webkit-tap-highlight-color: transparent;
   cursor: grab !important;
 }
-#sigy-burbuja img { pointer-events: none; -webkit-user-drag: none; user-select: none; }
-.sigy-arrastrando { transition: none !important; }
+#sigy-burbuja img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.sigy-arrastrando {
+  transition: none !important;
+}
 .sigy-arrastrando #sigy-burbuja {
   cursor: grabbing !important;
   transform: scale(1.08) rotate(-3deg) !important;
   animation: none !important;
-  filter: drop-shadow(0 14px 22px rgba(185, 28, 44, 0.45));
+  filter: none !important;
 }
 
-/* Tonalidad roja del personaje (sprites y presentación) */
+/* Color original limpio del personaje (sprites y presentación) */
 .sigy-sprite-img,
 .sigy-intro-sprite,
 #sigy-burbuja img {
-  filter: var(--sigy-tono) drop-shadow(0 12px 18px rgba(170, 30, 50, 0.25)) !important;
+  filter: none !important;
 }
 
 /* Panel: posición calculada desde JS para que nunca se salga de la pantalla */
@@ -858,7 +861,9 @@
   border-color: rgba(239, 77, 90, 0.7) !important;
   color: #fff !important;
 }
-.sigy-globo { border-color: rgba(239, 77, 90, 0.25) !important; }
+.sigy-globo {
+  border-color: rgba(239, 77, 90, 0.25) !important;
+}
 
 /* Celular: SIGy más compacto y el panel como hoja inferior cómoda */
 @media (max-width: 560px) {
