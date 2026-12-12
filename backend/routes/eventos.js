@@ -82,8 +82,7 @@ function limpiarItems(items) {
 }
 
 async function guardarItems(conn, eventoId, items) {
-  // Borrado lógico: los pasos anteriores se desactivan, no se eliminan
-  await conn.query('UPDATE evento_items SET activo = 0 WHERE evento_id = ? AND activo = 1', [eventoId]);
+  await conn.query('UPDATE evento_items SET activo = 0 WHERE evento_id::text = ? AND activo = 1', [String(eventoId)]);
 
   const limpios = limpiarItems(items);
 
@@ -92,7 +91,7 @@ async function guardarItems(conn, eventoId, items) {
       `INSERT INTO evento_items
         (id, evento_id, orden, bloque, tipo_item, contenido)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [generarUuid(), eventoId, item.orden, item.bloque, item.tipo_item, item.contenido]
+      [generarUuid(), String(eventoId), item.orden, item.bloque, item.tipo_item, item.contenido]
     );
   }
 }
@@ -100,7 +99,7 @@ async function guardarItems(conn, eventoId, items) {
 // GET /api/eventos/progreso
 router.get('/progreso', requireAuth, async (req, res) => {
   try {
-    const uid = req.user.id;
+    const uid = String(req.user.id);
 
     const [resumen] = await pool.query(
       `SELECT
@@ -108,8 +107,8 @@ router.get('/progreso', requireAuth, async (req, res) => {
           CAST(COUNT(*) AS INTEGER) AS completadas,
           CAST(COALESCE(SUM(CASE WHEN DATE(creado_en) = CURRENT_DATE THEN 1 ELSE 0 END), 0) AS INTEGER) AS hoy
        FROM puntos_conexion
-       WHERE (usuario_id = ?
-          OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?))
+       WHERE (usuario_id::text = ?
+          OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
          AND eliminado_en IS NULL`,
       [uid, uid]
     );
@@ -120,8 +119,8 @@ router.get('/progreso', requireAuth, async (req, res) => {
           CAST(COUNT(*) AS INTEGER) AS total,
           CAST(COALESCE(SUM(puntos), 0) AS INTEGER) AS puntos
        FROM puntos_conexion
-       WHERE (usuario_id = ?
-          OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?))
+       WHERE (usuario_id::text = ?
+          OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
          AND eliminado_en IS NULL
        GROUP BY fuente`,
       [uid, uid]
@@ -138,8 +137,8 @@ router.get('/progreso', requireAuth, async (req, res) => {
           DATE(creado_en) AS fecha,
           creado_en
        FROM puntos_conexion
-       WHERE (usuario_id = ?
-          OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?))
+       WHERE (usuario_id::text = ?
+          OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
          AND eliminado_en IS NULL
        ORDER BY creado_en DESC
        LIMIT 5`,
@@ -177,10 +176,15 @@ router.get('/progreso', requireAuth, async (req, res) => {
   }
 });
 
+// Clave estable de la pareja (independiente de quién consulte)
+function claveParejaDe(usuarioId, parejaId) {
+  return [String(usuarioId), String(parejaId || '')].sort().join('|');
+}
+
 // GET /api/eventos?q=&tipo=&nivel=
 router.get('/', requireAuth, async (req, res) => {
   const { q, tipo, nivel } = req.query;
-  const uid = req.user.id;
+  const uid = String(req.user.id);
 
   const filtros = ['e.activo = 1'];
   const valores = [uid, uid, claveParejaDe(uid, req.user.pareja_id)];
@@ -204,7 +208,7 @@ router.get('/', requireAuth, async (req, res) => {
       OR e.categoria ILIKE ?
       OR EXISTS (
         SELECT 1 FROM evento_items ei
-        WHERE ei.evento_id = e.id
+        WHERE ei.evento_id::text = e.id::text
         AND ei.activo = 1
         AND ei.contenido ILIKE ?
       )
@@ -231,20 +235,20 @@ router.get('/', requireAuth, async (req, res) => {
           COALESCE((
             SELECT CAST(COUNT(*) AS INTEGER)
             FROM misiones_completadas mc
-            WHERE mc.evento_id = e.id
+            WHERE mc.evento_id::text = e.id::text
               AND mc.eliminado_en IS NULL
-              AND (mc.usuario_id = ? OR mc.usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?))
+              AND (mc.usuario_id::text = ? OR mc.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
           ), 0) AS completada_total,
           (
             SELECT CAST(COUNT(*) AS INTEGER)
             FROM misiones_asignadas ma
-            WHERE ma.evento_id = e.id
+            WHERE ma.evento_id::text = e.id::text
               AND ma.pareja_clave = ?
               AND ma.estado = 'asignada'
               AND ma.eliminado_en IS NULL
           ) AS asignada_sternberg
        FROM eventos_preguntas e
-       LEFT JOIN evento_items ei ON ei.evento_id = e.id AND ei.activo = 1
+       LEFT JOIN evento_items ei ON ei.evento_id::text = e.id::text AND ei.activo = 1
        WHERE ${filtros.join(' AND ')}
        GROUP BY e.id
        ORDER BY
@@ -270,7 +274,7 @@ router.get('/', requireAuth, async (req, res) => {
 // GET /api/eventos/aleatorio?tipo=&nivel=
 router.get('/aleatorio', requireAuth, async (req, res) => {
   const { tipo, nivel } = req.query;
-  const uid = req.user.id;
+  const uid = String(req.user.id);
 
   const filtros = ['e.activo = 1'];
   const valores = [uid, uid];
@@ -302,12 +306,12 @@ router.get('/aleatorio', requireAuth, async (req, res) => {
           COALESCE((
             SELECT CAST(COUNT(*) AS INTEGER)
             FROM misiones_completadas mc
-            WHERE mc.evento_id = e.id
+            WHERE mc.evento_id::text = e.id::text
               AND mc.eliminado_en IS NULL
-              AND (mc.usuario_id = ? OR mc.usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?))
+              AND (mc.usuario_id::text = ? OR mc.usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?))
           ), 0) AS completada_total
        FROM eventos_preguntas e
-       LEFT JOIN evento_items ei ON ei.evento_id = e.id AND ei.activo = 1
+       LEFT JOIN evento_items ei ON ei.evento_id::text = e.id::text AND ei.activo = 1
        WHERE ${filtros.join(' AND ')}
        GROUP BY e.id
        ORDER BY RANDOM()
@@ -326,30 +330,25 @@ router.get('/aleatorio', requireAuth, async (req, res) => {
   }
 });
 
-// Clave estable de la pareja (independiente de quién consulte)
-function claveParejaDe(usuarioId, parejaId) {
-  return [String(usuarioId), String(parejaId || '')].sort().join('|');
-}
-
 const MAX_IMAGEN_CHARS = 6 * 1024 * 1024; // ~4.5 MB reales en base64
 const REGEX_IMAGEN = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 async function yaCompletadaHoy(eventoId, usuarioId) {
   const [rows] = await pool.query(
     `SELECT id FROM misiones_completadas
-     WHERE evento_id = ? AND usuario_id = ? AND fecha = CURRENT_DATE
+     WHERE evento_id::text = ? AND usuario_id::text = ? AND fecha = CURRENT_DATE
      LIMIT 1`,
-    [eventoId, usuarioId]
+    [String(eventoId), String(usuarioId)]
   );
   return rows.length > 0;
 }
 
-// GET /api/eventos/:id/puede-completar  → se consulta ANTES de pedir la foto
+// GET /api/eventos/:id/puede-completar
 router.get('/:id/puede-completar', requireAuth, async (req, res) => {
   try {
     const [evento] = await pool.query(
-      `SELECT id, titulo, nivel FROM eventos_preguntas WHERE id = ? AND activo = 1`,
-      [req.params.id]
+      `SELECT id, titulo, nivel FROM eventos_preguntas WHERE id::text = ? AND activo = 1`,
+      [String(req.params.id)]
     );
     if (!evento.length) return res.status(404).json({ ok: false, error: 'Misión no encontrada' });
 
@@ -367,12 +366,10 @@ router.get('/:id/puede-completar', requireAuth, async (req, res) => {
 });
 
 // POST /api/eventos/:id/completar
-// Requiere una fotografía de evidencia: se guarda en misiones_evidencias y
-// además se crea un recuerdo compartido para la pareja con esa foto.
 router.post('/:id/completar', requireAuth, async (req, res) => {
   const { comentario, imagen } = req.body || {};
-  const usuario_id = req.user.id;
-  const pareja_id = req.user.pareja_id || null;
+  const usuario_id = String(req.user.id);
+  const pareja_id = req.user.pareja_id ? String(req.user.pareja_id) : null;
 
   const imagenLimpia = typeof imagen === 'string' ? imagen.trim() : '';
   if (!imagenLimpia) {
@@ -394,8 +391,8 @@ router.post('/:id/completar', requireAuth, async (req, res) => {
     const [eventoResult] = await pool.query(
       `SELECT id, titulo, nivel
        FROM eventos_preguntas
-       WHERE id = ? AND activo = 1`,
-      [req.params.id]
+       WHERE id::text = ? AND activo = 1`,
+      [String(req.params.id)]
     );
 
     if (!eventoResult.length) {
@@ -410,7 +407,7 @@ router.post('/:id/completar', requireAuth, async (req, res) => {
       const [progreso] = await pool.query(
         `SELECT CAST(COALESCE(SUM(puntos), 0) AS INTEGER) AS total
          FROM puntos_conexion
-         WHERE usuario_id = ? OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?)`,
+         WHERE usuario_id::text = ? OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?)`,
         [usuario_id, usuario_id]
       );
       return res.json({
@@ -430,23 +427,20 @@ router.post('/:id/completar', requireAuth, async (req, res) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
 
-    // 1. Misión cumplida → el trigger trg_after_insert_mision_completada acredita los puntos
     await conn.query(
       `INSERT INTO misiones_completadas
         (id, evento_id, usuario_id, titulo, nivel, puntos, comentario)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [misionCompletadaId, evento.id, usuario_id, evento.titulo, nivel, puntos, comentarioLimpio]
+      [misionCompletadaId, String(evento.id), usuario_id, evento.titulo, nivel, puntos, comentarioLimpio]
     );
 
-    // 2. Evidencia fotográfica compartida por la pareja
     await conn.query(
       `INSERT INTO misiones_evidencias
         (id, mision_completada_id, evento_id, usuario_id, pareja_id, recuerdo_id, imagen_base64, mime_type, tamano_bytes, comentario)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [evidenciaId, misionCompletadaId, evento.id, usuario_id, pareja_id, recuerdoId, imagenLimpia, mime, tamano, comentarioLimpio]
+      [evidenciaId, misionCompletadaId, String(evento.id), usuario_id, pareja_id, recuerdoId, imagenLimpia, mime, tamano, comentarioLimpio]
     );
 
-    // 3. Recuerdo compartido (aparece en "Recuerdos" con la foto)
     await conn.query(
       `INSERT INTO recuerdos (id, titulo, descripcion, fecha, usuario_id, imagen_url, enlace_url, evidencia_id, origen)
        VALUES (?, ?, ?, CURRENT_DATE, ?, NULL, NULL, ?, 'mision')`,
@@ -459,13 +453,12 @@ router.post('/:id/completar', requireAuth, async (req, res) => {
       ]
     );
 
-    // 4. Si era una misión asignada por el análisis de Sternberg, se marca como cumplida
     if (pareja_id) {
       await conn.query(
         `UPDATE misiones_asignadas
          SET estado = 'cumplida', cumplida_en = NOW()
-         WHERE pareja_clave = ? AND evento_id = ? AND estado = 'asignada' AND eliminado_en IS NULL`,
-        [claveParejaDe(usuario_id, pareja_id), evento.id]
+         WHERE pareja_clave = ? AND evento_id::text = ? AND estado = 'asignada' AND eliminado_en IS NULL`,
+        [claveParejaDe(usuario_id, pareja_id), String(evento.id)]
       );
     }
 
@@ -476,7 +469,7 @@ router.post('/:id/completar', requireAuth, async (req, res) => {
     const [progreso] = await pool.query(
       `SELECT CAST(COALESCE(SUM(puntos), 0) AS INTEGER) AS total
        FROM puntos_conexion
-       WHERE usuario_id = ? OR usuario_id = (SELECT pareja_id FROM usuarios WHERE id = ?)`,
+       WHERE usuario_id::text = ? OR usuario_id::text = (SELECT pareja_id::text FROM usuarios WHERE id::text = ?)`,
       [usuario_id, usuario_id]
     );
 
@@ -523,7 +516,7 @@ router.get('/admin/resumen', requireAuth, requireAdmin, async (req, res) => {
       SELECT mc.id, mc.evento_id, mc.titulo, mc.nivel, mc.puntos, mc.fecha, mc.creado_en, mc.usuario_id,
              COALESCE(u.display_name, u.nombre, u.usuario, 'Sin usuario') AS usuario_nombre, u.rol AS usuario_rol
       FROM misiones_completadas mc
-      LEFT JOIN usuarios u ON u.id = mc.usuario_id
+      LEFT JOIN usuarios u ON u.id::text = mc.usuario_id::text
       ORDER BY mc.creado_en DESC LIMIT 20
     `);
 
@@ -533,7 +526,7 @@ router.get('/admin/resumen', requireAuth, requireAdmin, async (req, res) => {
              CAST(COALESCE(SUM(mc.puntos), 0) AS INTEGER) AS puntos,
              MAX(mc.creado_en) AS ultima
       FROM misiones_completadas mc
-      LEFT JOIN usuarios u ON u.id = mc.usuario_id
+      LEFT JOIN usuarios u ON u.id::text = mc.usuario_id::text
       GROUP BY usuario_nombre, u.rol
       ORDER BY puntos DESC, total DESC
     `);
@@ -571,7 +564,7 @@ router.get('/admin/resumen', requireAuth, requireAdmin, async (req, res) => {
              CAST(COALESCE(SUM(GREATEST(1, (COALESCE(mc.fecha_fin, CURRENT_DATE) - COALESCE(mc.fecha_inicio, CURRENT_DATE)) + 1)), 0) AS INTEGER) AS dias,
              MAX(mc.creado_en) AS ultima
       FROM modo_calma mc
-      LEFT JOIN usuarios u ON u.id = mc.usuario_id
+      LEFT JOIN usuarios u ON u.id::text = mc.usuario_id::text
       GROUP BY usuario_nombre
       ORDER BY dias DESC, total DESC
     `);
@@ -603,7 +596,7 @@ router.get('/admin/resumen', requireAuth, requireAdmin, async (req, res) => {
       SELECT a.id, a.usuario_id, a.usuario, a.nombre_visible, a.rol, a.ip, a.user_agent, a.creado_en,
              COALESCE(u.display_name, u.nombre, u.usuario, a.nombre_visible, a.usuario, 'Sin usuario') AS usuario_nombre
       FROM accesos_sistema a
-      LEFT JOIN usuarios u ON u.id = a.usuario_id
+      LEFT JOIN usuarios u ON u.id::text = a.usuario_id::text
       ORDER BY a.creado_en DESC LIMIT 20
     `);
 
@@ -612,7 +605,7 @@ router.get('/admin/resumen', requireAuth, requireAdmin, async (req, res) => {
              CAST(COUNT(a.id) AS INTEGER) AS total,
              MAX(a.creado_en) AS ultimo
       FROM accesos_sistema a
-      LEFT JOIN usuarios u ON u.id = a.usuario_id
+      LEFT JOIN usuarios u ON u.id::text = a.usuario_id::text
       WHERE a.creado_en >= NOW() - INTERVAL '30 days'
       GROUP BY usuario_nombre
       ORDER BY total DESC
@@ -649,29 +642,28 @@ router.get('/admin/resumen', requireAuth, requireAdmin, async (req, res) => {
 });
 
 router.delete('/admin/completadas/:id', requireAuth, requireAdmin, async (req, res) => {
-  // Borrado lógico: la misión cumplida se anula y sus puntos quedan en 0 (se conserva el valor original)
   try {
     const [previa] = await pool.query(
       `SELECT id, evento_id, usuario_id, titulo, puntos, fecha
-       FROM misiones_completadas WHERE id = ? AND eliminado_en IS NULL`,
-      [req.params.id]
+       FROM misiones_completadas WHERE id::text = ? AND eliminado_en IS NULL`,
+      [String(req.params.id)]
     );
     if (!previa.length) {
       return res.status(404).json({ error: 'Registro de misión no encontrado.' });
     }
     const mc = previa[0];
 
-    await pool.query(`UPDATE misiones_completadas SET eliminado_en = NOW() WHERE id = ?`, [mc.id]);
+    await pool.query(`UPDATE misiones_completadas SET eliminado_en = NOW() WHERE id::text = ?`, [String(mc.id)]);
     await pool.query(
       `UPDATE puntos_conexion
        SET puntos_originales = COALESCE(puntos_originales, puntos), puntos = 0, eliminado_en = NOW()
-       WHERE fuente = 'misiones_trigger' AND usuario_id = ? AND referencia_id = ? AND fecha = ?
+       WHERE fuente = 'misiones_trigger' AND usuario_id::text = ? AND referencia_id::text = ? AND fecha = ?
          AND eliminado_en IS NULL`,
-      [mc.usuario_id, mc.evento_id, mc.fecha]
+      [String(mc.usuario_id), String(mc.evento_id), mc.fecha]
     );
     await pool.query(
-      `UPDATE misiones_evidencias SET eliminado_en = NOW() WHERE mision_completada_id = ? AND eliminado_en IS NULL`,
-      [mc.id]
+      `UPDATE misiones_evidencias SET eliminado_en = NOW() WHERE mision_completada_id::text = ? AND eliminado_en IS NULL`,
+      [String(mc.id)]
     );
 
     const [progreso] = await pool.query(
@@ -692,10 +684,10 @@ router.get('/:id', async (req, res) => {
   try {
     const [eventoResult] = await pool.query(
       `SELECT id, titulo, tipo, categoria, nivel, duracion, descripcion, COALESCE(modo, 'simple') AS modo, instrucciones, fuente, activo, creado_por, creado_en,
-              COALESCE((SELECT CAST(COUNT(*) AS INTEGER) FROM misiones_completadas mc WHERE mc.evento_id = eventos_preguntas.id AND mc.eliminado_en IS NULL), 0) AS completada_total
+              COALESCE((SELECT CAST(COUNT(*) AS INTEGER) FROM misiones_completadas mc WHERE mc.evento_id::text = eventos_preguntas.id::text AND mc.eliminado_en IS NULL), 0) AS completada_total
        FROM eventos_preguntas
-       WHERE id = ? AND activo = 1`,
-      [req.params.id]
+       WHERE id::text = ? AND activo = 1`,
+      [String(req.params.id)]
     );
 
     if (!eventoResult.length) {
@@ -705,9 +697,9 @@ router.get('/:id', async (req, res) => {
     const [itemsResult] = await pool.query(
       `SELECT id, evento_id, orden, bloque, tipo_item, contenido
        FROM evento_items
-       WHERE evento_id = ? AND activo = 1
+       WHERE evento_id::text = ? AND activo = 1
        ORDER BY orden ASC, id ASC`,
-      [req.params.id]
+      [String(req.params.id)]
     );
 
     res.json({
@@ -720,7 +712,6 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// PROTEGIDO DESDE EL BACKEND: Solo cuentas administrativas modifican el catálogo global
 router.post('/', requireAuth, requireAdmin, async (req, res) => {
   const { titulo, tipo, categoria, nivel, duracion, descripcion, modo, instrucciones, fuente, creado_por, items } = req.body;
   if (!normalizarTexto(titulo) || !normalizarTexto(descripcion)) {
@@ -747,7 +738,6 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
-// PROTEGIDO DESDE EL BACKEND: Solo cuentas administrativas editan misiones base
 router.put('/:id', requireAuth, requireAdmin, async (req, res) => {
   const { titulo, tipo, categoria, nivel, duracion, descripcion, modo, instrucciones, fuente, items } = req.body;
   if (!normalizarTexto(titulo) || !normalizarTexto(descripcion)) {
@@ -760,8 +750,8 @@ router.put('/:id', requireAuth, requireAdmin, async (req, res) => {
     const [result] = await conn.query(
       `UPDATE eventos_preguntas
        SET titulo = ?, tipo = ?, categoria = ?, nivel = ?, duracion = ?, descripcion = ?, modo = ?, instrucciones = ?, fuente = ?
-       WHERE id = ?`,
-      [normalizarTexto(titulo), validarTipo(tipo), normalizarTexto(categoria), validarNivel(nivel), normalizarTexto(duracion), normalizarTexto(descripcion), validarModo(modo), normalizarTexto(instrucciones), normalizarTexto(fuente), req.params.id]
+       WHERE id::text = ?`,
+      [normalizarTexto(titulo), validarTipo(tipo), normalizarTexto(categoria), validarNivel(nivel), normalizarTexto(duracion), normalizarTexto(descripcion), validarModo(modo), normalizarTexto(instrucciones), normalizarTexto(fuente), String(req.params.id)]
     );
     if (!result.affectedRows) {
       await conn.rollback();
@@ -778,12 +768,11 @@ router.put('/:id', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
-// PROTEGIDO DESDE EL BACKEND: Solo cuentas administrativas eliminan del catálogo
 router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
     const [result] = await pool.query(
-      `UPDATE eventos_preguntas SET activo = 0 WHERE id = ?`,
-      [req.params.id]
+      `UPDATE eventos_preguntas SET activo = 0 WHERE id::text = ?`,
+      [String(req.params.id)]
     );
     if (!result.affectedRows) {
       return res.status(404).json({ error: 'Misión no encontrada' });
