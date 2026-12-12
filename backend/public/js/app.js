@@ -20,24 +20,23 @@ const API_BASE = '';
 function esc(str) {
   if (str === undefined || str === null) return '';
   return String(str)
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/\x22/g, '"')
-    .replace(/\x27/g, ''');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\x22/g, '&quot;')
+    .replace(/\x27/g, '&#39;');
 }
 
 function escAttr(str) {
   if (str === undefined || str === null) return '';
   return String(str)
-    .replace(/&/g, '&')
-    .replace(/\x22/g, '"')
-    .replace(/\x27/g, ''')
-    .replace(/\x60/g, '`')
-    .replace(/</g, '<')
-    .replace(/>/g, '>');
+    .replace(/&/g, '&amp;')
+    .replace(/\x22/g, '&quot;')
+    .replace(/\x27/g, '&#39;')
+    .replace(/\x60/g, '&#96;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
-
 // ── GESTIÓN DE TOKEN Y SESIÓN LOCAL ────────────────────────
 function getAuthToken() {
   if (state.currentUser) {
