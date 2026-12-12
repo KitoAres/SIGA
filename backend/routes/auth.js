@@ -574,19 +574,5 @@ router.post('/vincular', async (req, res) => {
 
 
 
-router.get('/me', authMiddleware, async (req, res) => {
-  try {
-    const [rows] = await db.query(
-      'SELECT id, usuario, display_name, color, rol, pareja_id, codigo_pareja, fecha_relacion FROM usuarios WHERE id = ?',
-      [req.user.id]
-    );
-    if (!rows.length) {
-      return res.status(404).json({ error: 'Usuario no encontrado' });
-    }
-    res.json(rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: 'Error al obtener perfil' });
-  }
-});
 
 module.exports = router;
