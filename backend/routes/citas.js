@@ -1,8 +1,6 @@
 /* ======================================================
    SIGA — routes/citas.js
    Planes / citas de la pareja + Buzón de solicitudes.
-   - No se pueden agendar citas en fechas pasadas.
-   - Borrado lógico (eliminado_en), nada se borra físicamente.
    ====================================================== */
 const express = require('express');
 const crypto = require('crypto');
@@ -85,8 +83,16 @@ router.post('/', requireAuth, async (req, res) => {
     await pool.query(
       `INSERT INTO citas (id, titulo, lugar, descripcion, fecha, hora, estado, usuario_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, V.texto(b.titulo), V.texto(b.lugar) || null, V.texto(b.descripcion) || null,
-       V.texto(b.fecha) || null, V.texto(b.hora) || null, V.texto(b.estado) || 'pendiente', String(req.user.id)]
+      [
+        id,
+        V.texto(b.titulo),
+        V.texto(b.lugar) || null,
+        V.texto(b.descripcion) || null,
+        V.texto(b.fecha) || null,
+        V.texto(b.hora) || null,
+        V.texto(b.estado) || 'pendiente',
+        String(req.user.id)
+      ]
     );
     res.json({ ok: true, id });
   } catch (err) {
@@ -104,15 +110,33 @@ router.put('/:id', requireAuth, async (req, res) => {
     const previo = previoRes.rows[0];
     if (!previo) return res.status(404).json({ error: 'No encontrado o sin permisos' });
 
-    const error = validarCita(b, previo);
+    // Permite actualizar solo el estado (ej. { estado: 'cumplida' }) sin perder título ni fecha
+    const datos = {
+      titulo: b.titulo !== undefined ? b.titulo : previo.titulo,
+      lugar: b.lugar !== undefined ? b.lugar : previo.lugar,
+      descripcion: b.descripcion !== undefined ? b.descripcion : previo.descripcion,
+      fecha: b.fecha !== undefined ? b.fecha : fechaISO(previo.fecha),
+      hora: b.hora !== undefined ? b.hora : (previo.hora ? String(previo.hora).slice(0, 5) : ''),
+      estado: b.estado !== undefined ? b.estado : previo.estado
+    };
+
+    const error = validarCita(datos, previo);
     if (error) return res.status(400).json({ error });
 
     await pool.query(
       `UPDATE citas
        SET titulo = $2, lugar = $3, descripcion = $4, fecha = $5, hora = $6, estado = $7
        WHERE id::text = $8 AND eliminado_en IS NULL AND ${FILTRO_PAREJA}`,
-      [String(req.user.id), V.texto(b.titulo), V.texto(b.lugar) || null, V.texto(b.descripcion) || null,
-       V.texto(b.fecha) || null, V.texto(b.hora) || null, V.texto(b.estado) || 'pendiente', String(req.params.id)]
+      [
+        String(req.user.id),
+        V.texto(datos.titulo),
+        V.texto(datos.lugar) || null,
+        V.texto(datos.descripcion) || null,
+        V.texto(datos.fecha) || null,
+        V.texto(datos.hora) || null,
+        V.texto(datos.estado) || 'pendiente',
+        String(req.params.id)
+      ]
     );
     res.json({ ok: true });
   } catch (err) {
@@ -164,8 +188,7 @@ async function obtenerPropuesta(id, usuarioId) {
   return r.rows[0] || null;
 }
 
-// 1. Ver las propuestas de la pareja (enviadas y recibidas)
-router.get('/propuestas/todas', requireAuth, async (req, res) => {
+async function listarPropuestasHandler(req, res) {
   const uid = String(req.user.id);
   try {
     await pool.query(
@@ -209,10 +232,9 @@ router.get('/propuestas/todas', requireAuth, async (req, res) => {
     console.error('Error buzón GET:', err);
     res.status(500).json({ ok: false, error: 'No se pudo cargar el buzón: ' + err.message });
   }
-});
+}
 
-// 2. Enviar nueva propuesta a la pareja
-router.post('/propuestas/nueva', requireAuth, async (req, res) => {
+async function crearPropuestaHandler(req, res) {
   const { titulo, descripcion, lugar, fecha, hora } = req.body || {};
   const uid = String(req.user.id);
 
@@ -235,8 +257,16 @@ router.post('/propuestas/nueva', requireAuth, async (req, res) => {
       `INSERT INTO siga_propuestas_citas
         (id, remitente_id, destinatario_id, turno_de, titulo, descripcion, lugar, fecha, hora, estado)
        VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, 'pendiente')`,
-      [id, uid, String(pareja.id), V.texto(titulo), V.texto(descripcion) || null, V.texto(lugar) || null,
-       V.texto(fecha), V.texto(hora).slice(0, 5)]
+      [
+        id,
+        uid,
+        String(pareja.id),
+        V.texto(titulo),
+        V.texto(descripcion) || null,
+        V.texto(lugar) || null,
+        V.texto(fecha),
+        V.texto(hora).slice(0, 5)
+      ]
     );
 
     const propuesta = await obtenerPropuesta(id, uid);
@@ -245,7 +275,13 @@ router.post('/propuestas/nueva', requireAuth, async (req, res) => {
     console.error('Error buzón POST:', err);
     res.status(500).json({ ok: false, error: 'No se pudo enviar la propuesta: ' + err.message });
   }
-});
+}
+
+// Soporta tanto /api/citas/propuestas como /api/citas/propuestas/todas y /nueva
+router.get('/propuestas', requireAuth, listarPropuestasHandler);
+router.get('/propuestas/todas', requireAuth, listarPropuestasHandler);
+router.post('/propuestas', requireAuth, crearPropuestaHandler);
+router.post('/propuestas/nueva', requireAuth, crearPropuestaHandler);
 
 // 3. Responder (aceptada / rechazada / reagendada)
 router.put('/propuestas/:id/responder', requireAuth, async (req, res) => {
@@ -349,4 +385,3 @@ router.put('/propuestas/:id/cancelar', requireAuth, async (req, res) => {
 });
 
 module.exports = router;
- 
