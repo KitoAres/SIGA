@@ -20,7 +20,7 @@ const ORIGENES_PERMITIDOS = [
 ];
 
 app.use(cors({
-  origin: function(origin, callback) {
+  origin: function (origin, callback) {
     if (!origin) return callback(null, true);
 
     const permitido =
@@ -66,6 +66,8 @@ app.get('/api/health', (req, res) => {
    RUTAS API SIGA
    ====================================================== */
 
+const cartasRouter = require('./routes/cartas');
+
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/recuerdos', require('./routes/recuerdos'));
@@ -73,7 +75,8 @@ app.use('/api/citas', require('./routes/citas'));
 app.use('/api/playlist', require('./routes/playlist'));
 app.use('/api/razones', require('./routes/razones'));
 app.use('/api/promesas', require('./routes/promesas'));
-app.use('/api/cartas', require('./routes/cartas'));
+app.use('/api/carta', cartasRouter);
+app.use('/api/cartas', cartasRouter);
 app.use('/api/tiempo', require('./routes/tiempo'));
 app.use('/api/calma', require('./routes/calma'));
 app.use('/api/cajita', require('./routes/cajita'));
@@ -85,8 +88,8 @@ app.use('/api/sigy', require('./routes/sigy'));
 app.use('/api/analisis', require('./routes/analisis'));
 app.use('/api/denuncias', require('./routes/denuncias'));
 
-// Evitar que rutas /api/* no encontradas devuelvan HTML
-app.use('/api/*', (req, res) => {
+// Evitar que rutas /api no encontradas devuelvan HTML (compatible con Express 4 y 5)
+app.use('/api', (req, res) => {
   res.status(404).json({ ok: false, error: 'Ruta API no encontrada' });
 });
 
@@ -94,8 +97,16 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(publicPath, 'index.html'));
 });
 
-app.get('*', (req, res) => {
+// Fallback SPA sin comodín '*' (compatible con Express 4 y 5)
+app.use((req, res) => {
   res.sendFile(path.join(publicPath, 'index.html'));
+});
+
+// Manejador global de errores en formato JSON
+app.use((err, req, res, next) => {
+  console.error('Error en servidor SIGA:', err.message);
+  const status = err.message && err.message.startsWith('CORS:') ? 403 : (err.status || 500);
+  res.status(status).json({ ok: false, error: err.message || 'Error interno del servidor' });
 });
 
 const PORT = process.env.PORT || 3000;
