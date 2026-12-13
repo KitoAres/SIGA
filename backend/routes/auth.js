@@ -160,6 +160,13 @@ router.get('/me', requireAuth, async (req, res) => {
 });
 
 // ==========================================
+// LOGOUT (POST /api/auth/logout)
+// ==========================================
+router.post('/logout', (req, res) => {
+  res.json({ ok: true });
+});
+
+// ==========================================
 // LOGIN
 // ==========================================
 router.post('/login', async (req, res) => {
@@ -194,7 +201,6 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ ok: false, error: 'Credenciales incorrectas' });
     }
 
-    // Borrado lógico: la cuenta sigue en la BD pero no puede entrar
     if (u.eliminado_en) {
       return res.status(403).json({ ok: false, error: 'Esta cuenta ya no está disponible. Contacta al administrador.' });
     }
@@ -360,7 +366,7 @@ router.post('/recuperar/confirmar', async (req, res) => {
 });
 
 // ==========================================
-// PERFIL (GET y PUT) — Compatible con ID UUID
+// PERFIL (GET y PUT)
 // ==========================================
 router.get('/perfil/:id', requireAuth, async (req, res) => {
   try {
@@ -476,7 +482,7 @@ router.put('/perfil/:id', requireAuth, async (req, res) => {
 });
 
 // ==========================================
-// REGISTRO CON EMAIL (Compatible con ID UUID)
+// REGISTRO CON EMAIL
 // ==========================================
 router.post('/register', async (req, res) => {
   const { email, password, nombre, usuario } = req.body;
@@ -511,9 +517,9 @@ router.post('/register', async (req, res) => {
     const codigoParejaGenerado = Math.random().toString(36).substring(2, 8).toUpperCase();
 
     await pool.query(
-      `INSERT INTO usuarios (id, email, contrasena, nombre, usuario, verificado, rol, codigo_pareja, activo)
-       VALUES (?, ?, ?, ?, ?, 0, 'user', ?, 1)`,
-      [crypto.randomUUID(), email.toLowerCase().trim(), hashedPassword, nombre.trim(), finalUsuario.toLowerCase().trim(), codigoParejaGenerado]
+      `INSERT INTO usuarios (email, contrasena, nombre, usuario, verificado, rol, codigo_pareja, activo)
+       VALUES (?, ?, ?, ?, 0, 'user', ?, 1)`,
+      [email.toLowerCase().trim(), hashedPassword, nombre.trim(), finalUsuario.toLowerCase().trim(), codigoParejaGenerado]
     );
 
     const [creadoRows] = await pool.query(
@@ -556,7 +562,7 @@ router.post('/register', async (req, res) => {
 });
 
 // ==========================================
-// VINCULACIÓN DE PAREJA (Compatible con ID UUID)
+// VINCULACIÓN DE PAREJA
 // ==========================================
 router.post('/vincular', async (req, res) => {
   const { usuario_id, codigo_pareja } = req.body;
