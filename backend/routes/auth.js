@@ -119,6 +119,47 @@ router.get('/ping', (req, res) => {
 });
 
 // ==========================================
+// SESIÓN ACTUAL (GET /api/auth/me)
+// ==========================================
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT u.id, u.usuario, u.nombre, u.rol, u.codigo_pareja, u.pareja_id,
+              COALESCE(u.fecha_relacion, p.fecha_relacion) AS fecha_relacion,
+              COALESCE(u.display_name, u.nombre, u.usuario) AS display_name,
+              COALESCE(u.color_perfil, '#22d3ee') AS color_perfil
+       FROM usuarios u
+       LEFT JOIN usuarios p ON p.id = u.pareja_id
+       WHERE u.id = ? AND u.eliminado_en IS NULL
+       LIMIT 1`,
+      [String(req.user.id)]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+    }
+
+    const u = rows[0];
+    return res.json({
+      ok: true,
+      id: String(u.id),
+      usuario_id: String(u.id),
+      usuario: u.usuario,
+      nombre: u.nombre,
+      display_name: u.display_name,
+      color_perfil: u.color_perfil,
+      rol: u.rol,
+      codigo_pareja: u.codigo_pareja,
+      pareja_id: u.pareja_id ? String(u.pareja_id) : null,
+      fecha_relacion: u.fecha_relacion
+    });
+  } catch (err) {
+    console.error('ERROR /api/auth/me:', err);
+    return res.status(500).json({ ok: false, error: 'Error al obtener sesión: ' + err.message });
+  }
+});
+
+// ==========================================
 // LOGIN
 // ==========================================
 router.post('/login', async (req, res) => {
@@ -130,11 +171,14 @@ router.post('/login', async (req, res) => {
 
   try {
     const [rows] = await pool.query(
-      `SELECT id, usuario, contrasena, nombre, rol, email, activo, eliminado_en,
-              COALESCE(display_name, nombre, usuario) AS display_name,
-              COALESCE(color_perfil, '#22d3ee') AS color_perfil
-       FROM usuarios
-       WHERE LOWER(usuario) = ? OR LOWER(email) = ?
+      `SELECT u.id, u.usuario, u.contrasena, u.nombre, u.rol, u.email, u.activo, u.eliminado_en,
+              u.codigo_pareja, u.pareja_id,
+              COALESCE(u.fecha_relacion, p.fecha_relacion) AS fecha_relacion,
+              COALESCE(u.display_name, u.nombre, u.usuario) AS display_name,
+              COALESCE(u.color_perfil, '#22d3ee') AS color_perfil
+       FROM usuarios u
+       LEFT JOIN usuarios p ON p.id = u.pareja_id
+       WHERE LOWER(u.usuario) = ? OR LOWER(u.email) = ?
        LIMIT 1`,
       [usuario.trim().toLowerCase(), usuario.trim().toLowerCase()]
     );
@@ -174,7 +218,10 @@ router.post('/login', async (req, res) => {
       nombre: u.nombre,
       display_name: u.display_name || u.nombre || u.usuario,
       color_perfil: u.color_perfil || '#22d3ee',
-      rol: u.rol
+      rol: u.rol,
+      codigo_pareja: u.codigo_pareja,
+      pareja_id: u.pareja_id ? String(u.pareja_id) : null,
+      fecha_relacion: u.fecha_relacion
     });
 
   } catch (err) {
@@ -313,7 +360,7 @@ router.post('/recuperar/confirmar', async (req, res) => {
 });
 
 // ==========================================
-// PERFIL (GET y PUT) — Compatible con ID VARCHAR
+// PERFIL (GET y PUT) — Compatible con ID UUID
 // ==========================================
 router.get('/perfil/:id', requireAuth, async (req, res) => {
   try {
@@ -429,7 +476,7 @@ router.put('/perfil/:id', requireAuth, async (req, res) => {
 });
 
 // ==========================================
-// REGISTRO CON EMAIL (Compatible con ID VARCHAR)
+// REGISTRO CON EMAIL (Compatible con ID UUID)
 // ==========================================
 router.post('/register', async (req, res) => {
   const { email, password, nombre, usuario } = req.body;
@@ -481,7 +528,7 @@ router.post('/register', async (req, res) => {
         process.env.JWT_SECRET || 'secreto_pause_mariadb_2026',
         { expiresIn: '24h' }
       );
-      const link = `http://localhost:3000/api/auth/verify-email?token=${token}`;
+      const link = `https://siga-plai.vercel.app/api/auth/verify-email?token=${token}`;
 
       await enviarEmail({
         to: email,
@@ -509,7 +556,7 @@ router.post('/register', async (req, res) => {
 });
 
 // ==========================================
-// VINCULACIÓN DE PAREJA (Compatible con ID VARCHAR)
+// VINCULACIÓN DE PAREJA (Compatible con ID UUID)
 // ==========================================
 router.post('/vincular', async (req, res) => {
   const { usuario_id, codigo_pareja } = req.body;
@@ -571,8 +618,5 @@ router.post('/vincular', async (req, res) => {
     res.status(500).json({ ok: false, error: 'Error interno al procesar la vinculación: ' + err.message });
   }
 });
-
-
-
 
 module.exports = router;
